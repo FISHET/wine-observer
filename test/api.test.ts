@@ -13,6 +13,7 @@ import {
   type ScoresData,
   type SyncResponse,
 } from '../src/api.ts';
+import { DEFAULT_SETTINGS } from '../src/settings.ts';
 import { filePath } from '../src/sync.ts';
 
 const csv =
@@ -436,6 +437,32 @@ describe('POST /api/consumed/sync', () => {
     await call(api, 'POST', '/api/consumed/sync');
 
     assert.ok(!asked.includes('List'));
+  });
+});
+
+describe('GET /api/settings', () => {
+  test('returns the defaults when there is no settings file', async () => {
+    const { status, body } = await call(createApi({ dataDir: await newDataDir() }), 'GET', '/api/settings');
+    assert.equal(status, 200);
+    assert.deepEqual(body, DEFAULT_SETTINGS);
+  });
+
+  test('reads data/settings.json afresh on each request', async () => {
+    const dataDir = await newDataDir();
+    const api = createApi({ dataDir });
+    await writeFile(join(dataDir, 'settings.json'), '{ "ratings": { "minWines": 4 } }', 'utf8');
+    assert.equal((await call(api, 'GET', '/api/settings')).body.ratings.minWines, 4);
+
+    await writeFile(join(dataDir, 'settings.json'), '{ "ratings": { "minWines": 12 } }', 'utf8');
+    assert.equal((await call(api, 'GET', '/api/settings')).body.ratings.minWines, 12);
+  });
+
+  test('says what is wrong with a broken settings.json', async () => {
+    const dataDir = await newDataDir();
+    await writeFile(join(dataDir, 'settings.json'), '{ "ratings": { "minWines": 0 } }', 'utf8');
+    const { status, body } = await call(createApi({ dataDir }), 'GET', '/api/settings');
+    assert.equal(status, 500);
+    assert.match(body.error, /ratings\.minWines should be a whole number/);
   });
 });
 
