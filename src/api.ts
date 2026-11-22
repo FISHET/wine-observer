@@ -13,6 +13,7 @@
  *   POST /api/consumed/sync  pull Consumed, Notes and Purchase from CellarTracker
  *   GET  /api/scores         every tasting, one line each, from both apps
  *   POST /api/scores/sync    pull the same tables as /api/consumed/sync
+ *   GET  /api/settings       the options in data/settings.json, defaults filled in
  *
  * Either sync takes ?force=1 to ignore the freshness limit.
  */
@@ -31,6 +32,7 @@ import {
   type ConsumedWine,
 } from './consumed.ts';
 import { buildTastings, scoresTotals, type ScoresTotals, type Tasting } from './scores.ts';
+import { DEFAULT_SETTINGS, parseSettings, SETTINGS_FILE, type Settings } from './settings.ts';
 import { DataFileError, GRAPE_STYLES_FILE, parseGrapeStyles } from './grapeStyles.ts';
 import { groupRegion, parseRegions, REGIONS_FILE } from './regions.ts';
 import { buildEntries, fillProducers, parseConsumed, parseNotes, parseProducers } from './notes.ts';
@@ -207,6 +209,12 @@ export function createApi(options: ApiOptions) {
     return json === null ? new Map() : parseRegions(json);
   }
 
+  /** The options in data/settings.json, read on each request so edits show without a restart. */
+  async function readSettings(): Promise<Settings> {
+    const json = await readOptional(SETTINGS_FILE);
+    return json === null ? DEFAULT_SETTINGS : parseSettings(json);
+  }
+
   /** Every wine drunk or tasted, from both apps, with the check-ins behind each. */
   async function readMerged() {
     const tables = await readTables(CONSUMED_TABLES);
@@ -295,6 +303,9 @@ export function createApi(options: ApiOptions) {
           const body: SyncResponse<ScoresData> = { ...(await readScores()), outcome };
           return send(res, 200, body);
         }
+
+        case 'GET /api/settings':
+          return send(res, 200, await readSettings());
 
         default:
           return send(res, 404, { error: `No route for ${route}` });

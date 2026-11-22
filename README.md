@@ -148,6 +148,21 @@ Hover a region to see what was recorded. Each table also has an
 appellation, else the sub-region, else the region. So Vieux Télégraphe reads
 "Southern Rhône" and "Châteauneuf-du-Pape" whichever app it came from.
 
+### Settings
+
+**`data/settings.json`** holds the options you can change without touching the
+code. It's committed, and it's re-read on each page load, so an edit shows on
+the next refresh, with no restart. Any option it leaves out takes its default.
+An option the app doesn't know is reported as an error, so a typo doesn't
+quietly do nothing.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `ratings.minWines` | 10 | The fewest scored wines a style, region or grape needs before the home page's Ratings card ranks it. |
+
+The Ratings card averages each wine's tastings first, so a wine tasted several
+times counts once, both towards the threshold and in the average.
+
 ## Running on the home server
 
 `compose.yaml` runs the standalone server (`src/server.ts`), which serves the
