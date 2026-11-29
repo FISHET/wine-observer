@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test, { describe } from 'node:test';
 
-import { parseEnv } from '../src/env.ts';
+import { loadEnv, parseEnv } from '../src/env.ts';
 
 describe('parseEnv', () => {
   test('reads simple pairs', () => {
@@ -47,5 +50,20 @@ describe('parseEnv', () => {
 
   test('handles an escaped newline in a double-quoted value', () => {
     assert.equal(parseEnv('NOTE="one\\ntwo"').NOTE, 'one\ntwo');
+  });
+});
+
+describe('loadEnv', () => {
+  test('is silent when the file is missing', async () => {
+    const warnings: string[] = [];
+    loadEnv(join(await mkdtemp(join(tmpdir(), 'cellar-env-')), '.env.local'), (m) => warnings.push(m));
+    assert.deepEqual(warnings, []);
+  });
+
+  test('warns when the path is a directory, as a too-early Docker mount leaves it', async () => {
+    const warnings: string[] = [];
+    loadEnv(await mkdtemp(join(tmpdir(), 'cellar-env-')), (m) => warnings.push(m));
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0]!, /is a directory, not a file/);
   });
 });

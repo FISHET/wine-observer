@@ -46,13 +46,22 @@ function readValue(raw: string): string {
 
 /**
  * Loads a .env file into process.env. Existing variables win, so a value set
- * in the real environment still overrides the file. A missing file is fine.
+ * in the real environment still overrides the file. A missing file is fine;
+ * one that can't be read is warned about, since the sync would otherwise fail
+ * later as a vague credentials error. The usual case is a directory: Docker
+ * creates one when a bind mount's source file doesn't exist.
  */
-export function loadEnv(path: string): void {
+export function loadEnv(path: string, warn: (message: string) => void = console.warn): void {
   let contents: string;
   try {
     contents = readFileSync(path, 'utf8');
-  } catch {
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'EISDIR') {
+      warn(`${path} is a directory, not a file, so no credentials were loaded. Was it bind-mounted before the file existed?`);
+    } else if (code !== 'ENOENT') {
+      warn(`Couldn't read ${path}: ${(error as Error).message}`);
+    }
     return;
   }
 
