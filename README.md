@@ -45,8 +45,9 @@ Tables available: `List`, `Inventory`, `Notes`, `Purchase`, `Pending`, `Consumed
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the typecheck, tests and
 build on pull requests to `main`, and again on `main` once one is merged. It
-keeps `dist/` as a run artefact for 14 days, and it builds the Docker image
-without pushing it.
+keeps `dist/` as a run artefact for 14 days, and it builds the Docker image.
+On a pull request the image is only built; on `main` it is pushed to
+`ghcr.io/fishet/wine-observer`, tagged `latest` and `sha-<short sha>`.
 
 ## The app
 
@@ -166,20 +167,51 @@ times counts once, both towards the threshold and in the average.
 `compose.yaml` runs the standalone server (`src/server.ts`), which serves the
 built app and the API and runs the nightly sync, all in one Node process.
 
-```sh
-cp .env.local.example .env.local   # and fill it in, before the first `up`
-docker compose up -d --build
-docker compose logs -f cellar
+The server needs only the image, no checkout. CI publishes it to GitHub
+Container Registry on every merge to `main`. The image carries the committed
+`data/*.json` (regions, grape styles, settings) in `/app/defaults`, so the
+server's folder holds just the credentials and the CSVs:
+
 ```
+wine-observer/
+  .env.local            CT_USER and CT_PASSWORD, as in .env.local.example
+  data/
+    vivino.csv          copied across by hand, as is wishlisted.csv
+    cellar.csv …        written by the sync
+```
+
+```sh
+docker login ghcr.io -u <github user>   # once; see below
+docker run -d --name cellar --restart unless-stopped \
+  -p 8080:8080 -e TZ=Europe/London \
+  -v "$PWD/data:/app/data" \
+  -v "$PWD/.env.local:/app/.env.local:ro" \
+  ghcr.io/fishet/wine-observer:latest
+docker logs -f cellar
+```
+
+To update: `docker pull ghcr.io/fishet/wine-observer:latest`, then
+`docker rm -f cellar` and the same `docker run`. To run a specific build, use
+its `sha-<short sha>` tag instead of `latest`.
+
+- **The JSON comes from the image.** A `regions.json`, `grape-styles.json` or
+  `settings.json` placed in the server's `data/` replaces the built-in copy
+  whole (nothing is merged), and it then stops picking up changes from new
+  images. So leave them out unless you mean to override.
+- **Logging in:** the package is private by default. Create a classic personal
+  access token with only `read:packages` and use it as the password. Making
+  the package public on GitHub removes this step. The image holds no secrets:
+  the credentials come from the mounted `.env.local`.
+- **Locally**, `docker compose up -d --build` builds and runs the same image
+  against the checkout's `data/`.
 
 Then open `http://<server>:8080` from the LAN. There is no login, so don't
 expose the port beyond the LAN.
 
-- **`.env.local` must exist before the first `up`.** It's bind-mounted read-only,
+- **`.env.local` must exist before the first run.** It's bind-mounted read-only,
   and if it's missing Docker creates an empty *directory* in its place.
-- **`data/` is bind-mounted** so the synced CSVs and the hand-maintained JSON sit
-  together in the checkout. The container runs as uid 1000, which needs write
-  access to it.
+- **`data/` must be writable by uid 1000**, the container's node user, because
+  the sync writes the CSVs there: `chown -R 1000:1000 data` if need be.
 
 ### The nightly sync
 

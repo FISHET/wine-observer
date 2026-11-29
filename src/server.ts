@@ -15,6 +15,8 @@ export const NIGHTLY_TABLES: readonly Table[] = ['List', 'Notes', 'Consumed', 'P
 
 export type ServerOptions = {
   dataDir: string;
+  /** Built-in JSON for when dataDir has none; see ApiOptions. */
+  defaultsDir?: string;
   distDir: string;
   /** "03:00", local time, or null to switch the nightly sync off. */
   nightlyAt: string | null;
@@ -25,7 +27,7 @@ export type ServerOptions = {
 export type CellarServer = { server: Server; schedule: Schedule | null; close: () => Promise<void> };
 
 export function createCellarServer(options: ServerOptions): CellarServer {
-  const { dataDir, distDir, nightlyAt, fetchImpl, log = console.log } = options;
+  const { dataDir, defaultsDir, distDir, nightlyAt, fetchImpl, log = console.log } = options;
 
   const syncer = createSyncer({ dataDir, credentials: () => credentialsFromEnv(), fetchImpl });
 
@@ -42,7 +44,7 @@ export function createCellarServer(options: ServerOptions): CellarServer {
       })
     : null;
 
-  const api = createApi({ dataDir, syncer, nightly: () => schedule?.status() ?? null });
+  const api = createApi({ dataDir, defaultsDir, syncer, nightly: () => schedule?.status() ?? null });
   const statics = serveStatic(distDir);
 
   const server = createServer((req, res) => {

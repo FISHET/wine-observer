@@ -115,6 +115,13 @@ export function combineOutcomes(outcomes: readonly SyncOutcome[]): OutcomeBody {
 
 export type ApiOptions = {
   dataDir: string;
+  /**
+   * Built-in copies of the hand-maintained JSON (regions, grape styles,
+   * settings), read when dataDir has no copy of its own. The Docker image bakes
+   * the repo's data/*.json in here, so the server's data folder needs only the
+   * CSVs. A file in dataDir replaces its default whole; nothing is merged.
+   */
+  defaultsDir?: string;
   minimumAgeMs?: number;
   fetchImpl?: typeof fetch;
   /**
@@ -135,6 +142,7 @@ type Next = (error?: unknown) => void;
 export function createApi(options: ApiOptions) {
   const {
     dataDir,
+    defaultsDir,
     minimumAgeMs = MINIMUM_AGE_MS,
     fetchImpl,
     credentials = () => credentialsFromEnv(),
@@ -176,14 +184,19 @@ export function createApi(options: ApiOptions) {
     return { ...freshness(tables), wines, totals: totals(wines) };
   }
 
-  /** A file in the data folder, or null when it isn't there. */
-  async function readOptional(name: string): Promise<string | null> {
+  /** A file in the folder, or null when it isn't there. */
+  async function readOptional(name: string, dir = dataDir): Promise<string | null> {
     try {
-      return await readFile(join(dataDir, name), 'utf8');
+      return await readFile(join(dir, name), 'utf8');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw error;
     }
+  }
+
+  /** A hand-maintained JSON file: the data folder's copy, else the built-in one. */
+  async function readConfig(name: string): Promise<string | null> {
+    return (await readOptional(name)) ?? (defaultsDir ? await readOptional(name, defaultsDir) : null);
   }
 
   /**
@@ -199,19 +212,19 @@ export function createApi(options: ApiOptions) {
 
   /** The style-to-grape table, read on each request so edits show without a restart. */
   async function readGrapeStyles(): Promise<Map<string, string>> {
-    const json = await readOptional(GRAPE_STYLES_FILE);
+    const json = await readConfig(GRAPE_STYLES_FILE);
     return json === null ? new Map() : parseGrapeStyles(json);
   }
 
   /** The region-grouping table, read on each request like the grape table. */
   async function readRegions(): Promise<Map<string, string>> {
-    const json = await readOptional(REGIONS_FILE);
+    const json = await readConfig(REGIONS_FILE);
     return json === null ? new Map() : parseRegions(json);
   }
 
   /** The options in data/settings.json, read on each request so edits show without a restart. */
   async function readSettings(): Promise<Settings> {
-    const json = await readOptional(SETTINGS_FILE);
+    const json = await readConfig(SETTINGS_FILE);
     return json === null ? DEFAULT_SETTINGS : parseSettings(json);
   }
 

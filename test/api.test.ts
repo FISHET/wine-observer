@@ -306,7 +306,6 @@ describe('GET /api/cellar regions', () => {
       'utf8',
     );
     await writeFile(join(dataDir, 'regions.json'), '{ "Southern Rhône": "Southern Rhône" }', 'utf8');
-
     const { body } = await call(createApi({ dataDir }), 'GET', '/api/cellar');
     const groups = (body as Cellar).wines.map((w) => [w.regionGroup, w.regionMapped]);
 
@@ -455,6 +454,21 @@ describe('GET /api/settings', () => {
 
     await writeFile(join(dataDir, 'settings.json'), '{ "ratings": { "minWines": 12 } }', 'utf8');
     assert.equal((await call(api, 'GET', '/api/settings')).body.ratings.minWines, 12);
+  });
+
+  test('falls back to the built-in copy when the data folder has none', async () => {
+    const defaultsDir = await newDataDir();
+    await writeFile(join(defaultsDir, 'settings.json'), '{ "ratings": { "minWines": 7 } }', 'utf8');
+    const api = createApi({ dataDir: await newDataDir(), defaultsDir });
+    assert.equal((await call(api, 'GET', '/api/settings')).body.ratings.minWines, 7);
+  });
+
+  test("prefers the data folder's copy over the built-in one", async () => {
+    const [dataDir, defaultsDir] = await Promise.all([newDataDir(), newDataDir()]);
+    await writeFile(join(defaultsDir, 'settings.json'), '{ "ratings": { "minWines": 7 } }', 'utf8');
+    await writeFile(join(dataDir, 'settings.json'), '{ "ratings": { "minWines": 3 } }', 'utf8');
+    const api = createApi({ dataDir, defaultsDir });
+    assert.equal((await call(api, 'GET', '/api/settings')).body.ratings.minWines, 3);
   });
 
   test('says what is wrong with a broken settings.json', async () => {

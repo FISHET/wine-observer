@@ -25,6 +25,10 @@ COPY package.json ./
 COPY src ./src
 COPY scripts ./scripts
 COPY --from=build /app/dist ./dist
+# The hand-maintained JSON (regions, grape styles, settings), as committed.
+# The server falls back to these when the mounted data/ has no copy, so the
+# host needs only the CSVs. .dockerignore lets in data/*.json and nothing else.
+COPY data/*.json ./defaults/
 
 # data/ is a mount in practice; this just gives the node user somewhere to write.
 RUN mkdir -p data && chown node:node data
