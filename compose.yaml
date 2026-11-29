@@ -1,5 +1,9 @@
 services:
   cellar:
+    # For running locally from the checkout: `docker compose up -d --build`.
+    # CI publishes this image on every merge to main; the server runs it with
+    # plain `docker run` and no checkout (see the README).
+    image: ghcr.io/fishet/wine-observer:latest
     build: .
     restart: unless-stopped
     ports:

@@ -13,7 +13,7 @@
 import { join } from 'node:path';
 
 import { loadEnv } from '../src/env.ts';
-import { dataDir, distDir, projectRoot } from '../src/paths.ts';
+import { dataDir, defaultsDir, distDir, projectRoot } from '../src/paths.ts';
 import { createCellarServer, NIGHTLY_TABLES } from '../src/server.ts';
 
 loadEnv(join(projectRoot, '.env.local'));
@@ -25,7 +25,7 @@ const nightlyAt = nightlySetting.toLowerCase() === 'off' ? null : nightlySetting
 
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`);
 
-const cellar = createCellarServer({ dataDir, distDir, nightlyAt, log });
+const cellar = createCellarServer({ dataDir, defaultsDir, distDir, nightlyAt, log });
 
 cellar.server.listen(port, host, () => {
   log(`Cellar listening on http://${host}:${port}`);
