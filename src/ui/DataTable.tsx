@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { sortRows, type Column, type Direction } from '../table.ts';
 
@@ -18,6 +18,27 @@ type Props<T> = {
 
 export function DataTable<T>({ rows, columns, rowKey, initialSort }: Props<T>) {
   const [sort, setSort] = useState<Sort>(initialSort);
+  /**
+   * The row clicked to keep it highlighted, by key so it survives a re-sort.
+   * Clicking it again, or anywhere outside the table, clears it.
+   */
+  const [selected, setSelected] = useState<string | null>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
+
+  useEffect(() => {
+    if (selected === null) return;
+    const clearOutside = (event: MouseEvent) => {
+      if (!tableRef.current?.contains(event.target as Node)) setSelected(null);
+    };
+    document.addEventListener('click', clearOutside);
+    return () => document.removeEventListener('click', clearOutside);
+  }, [selected]);
+
+  const select = (key: string) => {
+    // A drag to copy some text isn't a click on the row.
+    if (window.getSelection()?.toString()) return;
+    setSelected((current) => (current === key ? null : key));
+  };
 
   const sorted = useMemo(() => {
     const column = columns.find((c) => c.key === sort.key) ?? columns[0]!;
@@ -33,7 +54,7 @@ export function DataTable<T>({ rows, columns, rowKey, initialSort }: Props<T>) {
   };
 
   return (
-    <table className="wines">
+    <table className="wines" ref={tableRef}>
       <thead>
         <tr>
           {columns.map((column) => {
@@ -54,19 +75,28 @@ export function DataTable<T>({ rows, columns, rowKey, initialSort }: Props<T>) {
         </tr>
       </thead>
       <tbody>
-        {sorted.map((row) => (
-          <tr key={rowKey(row)}>
-            {columns.map((column) => (
-              <td
-                key={column.key}
-                className={`col-${column.key} ${column.align}${column.wrap ? ' wrap' : ''}`}
-                title={column.title?.(row)}
-              >
-                {column.render(row)}
-              </td>
-            ))}
-          </tr>
-        ))}
+        {sorted.map((row) => {
+          const key = rowKey(row);
+          const isSelected = key === selected;
+          return (
+            <tr
+              key={key}
+              className={isSelected ? 'selected' : undefined}
+              aria-selected={isSelected}
+              onClick={() => select(key)}
+            >
+              {columns.map((column) => (
+                <td
+                  key={column.key}
+                  className={`col-${column.key} ${column.align}${column.wrap ? ' wrap' : ''}`}
+                  title={column.title?.(row)}
+                >
+                  {column.render(row)}
+                </td>
+              ))}
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );

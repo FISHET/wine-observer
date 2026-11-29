@@ -109,8 +109,21 @@ table.wines {
   background: var(--row);
 }
 
+.wines tbody tr {
+  cursor: pointer;
+}
+
 .wines tbody tr:hover {
   background: #f0e9e1;
+}
+
+/* A clicked row stays picked out until it's clicked again or you click away. */
+.wines tbody tr.selected {
+  background: #f1dfe1;
+}
+
+.wines tbody tr.selected > td:first-child {
+  box-shadow: inset 3px 0 0 var(--wine);
 }
 
 .wines td.right {
