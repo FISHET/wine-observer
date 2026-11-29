@@ -69,7 +69,7 @@ const PIE_RADIUS = 48;
  * Every style's share as a pie, with a legend that names each slice and gives
  * its figures. Hovering a slice or its legend row picks it out.
  */
-function StylePie({ styles }: { styles: Tally[] }) {
+function StylePie({ label, styles }: { label: string; styles: Tally[] }) {
   const [hovered, setHovered] = useState<string | null>(null);
   const slices = pieSlices(styles);
   const total = slices.reduce((sum, s) => sum + s.bottles, 0);
@@ -90,7 +90,7 @@ function StylePie({ styles }: { styles: Tally[] }) {
 
   return (
     <div className="tally">
-      <h3 className="tally-label">Styles</h3>
+      <h3 className="tally-label">{label}</h3>
       <div className="pie">
         <svg
           className="pie-chart"
@@ -138,10 +138,10 @@ function StylePie({ styles }: { styles: Tally[] }) {
 }
 
 /** Every style as a pie, then the top regions (with flags) and grapes of a breakdown. */
-export function BreakdownLists({ breakdown }: { breakdown: Breakdown }) {
+export function BreakdownLists({ breakdown, stylesLabel }: { breakdown: Breakdown; stylesLabel: string }) {
   return (
     <div className="breakdown">
-      <StylePie styles={breakdown.allStyles} />
+      <StylePie label={stylesLabel} styles={breakdown.allStyles} />
       <MeterList label="Regions" rows={tallyRows(breakdown.regions, breakdown.bottles)} flags />
       <MeterList label="Grapes" rows={tallyRows(breakdown.grapes, breakdown.bottles)} />
     </div>
@@ -169,7 +169,7 @@ export function RatingLists({ ratings }: { ratings: Ratings }) {
   const empty = `None with ${ratings.minWines} wines scored yet.`;
   return (
     <div className="breakdown">
-      <MeterList label="Styles" rows={ratingRows(ratings.styles)} empty={empty} />
+      <MeterList label="Styles by Score" rows={ratingRows(ratings.styles)} empty={empty} />
       <MeterList label="Regions" rows={ratingRows(ratings.regions)} flags empty={empty} />
       <MeterList label="Grapes" rows={ratingRows(ratings.grapes)} empty={empty} />
     </div>
