@@ -2,8 +2,6 @@
 
 A visualiser for wine exploration.
 
-See [CLAUDE.md](CLAUDE.md) for the cellar context: storage layout, rules, tiers and plan targets.
-
 ## Syncing from CellarTracker
 
 1. `npm install`
