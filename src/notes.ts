@@ -64,6 +64,8 @@ export type ConsumedBottle = WineInfo & {
   /** Where it came out of: Cellar, Wine Fridge. */
   location: string | null;
   paid: number | null;
+  /** CellarTracker's valuation of the bottle, or null when it has none. */
+  value: number | null;
   /** The iNote CellarTracker linked, if any. */
   noteId: string | null;
 };
@@ -196,6 +198,7 @@ export function toConsumedBottle(row: Row): ConsumedBottle {
     occasion: text(row, 'ConsumptionNote'),
     location: text(row, 'Location'),
     paid: money(row, 'Price'),
+    value: money(row, 'Value'),
     noteId: id(row, 'iNote'),
   };
 }

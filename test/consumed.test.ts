@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
 
 import { columns } from '../src/columns.ts';
-import { buildConsumed, consumedTotals, sourceLabel, unmappedRegions, unmappedStyles } from '../src/consumed.ts';
+import { buildConsumed, consumedTotals, consumedValue, sourceLabel, unmappedRegions, unmappedStyles } from '../src/consumed.ts';
 import { asDate, consumedColumns } from '../src/consumedColumns.ts';
 import type { Entry } from '../src/notes.ts';
 import { sortRows } from '../src/table.ts';
@@ -248,5 +248,19 @@ describe('region and appellation columns', () => {
     assert.equal(region.render(line!), 'California');
     assert.equal(appellation.render(line!), 'Napa Valley');
     assert.match(region.title!(line!)!, /not in data\/regions\.json yet/);
+  });
+});
+
+describe('consumedValue', () => {
+  test('averages only the bottles with a valuation', () => {
+    assert.deepEqual(consumedValue([{ value: 20 }, { value: null }, { value: 40 }]), {
+      average: 30,
+      valuedBottles: 2,
+    });
+  });
+
+  test('has no average when no bottle is valued', () => {
+    assert.deepEqual(consumedValue([{ value: null }]), { average: null, valuedBottles: 0 });
+    assert.deepEqual(consumedValue([]), { average: null, valuedBottles: 0 });
   });
 });

@@ -19,18 +19,18 @@ export function CellarValueCard() {
   const totals = page?.totals;
 
   if (phase === 'loading') {
-    return <Card title="The cellar"><p className="card-message">Loading…</p></Card>;
+    return <Card title="Your Collection"><p className="card-message">Loading…</p></Card>;
   }
   if (error || !page || !totals) {
     return (
-      <Card title="The cellar">
+      <Card title="Your Collection">
         <p className="card-message">{error ?? 'Could not load the cellar.'}</p>
       </Card>
     );
   }
   if (totals.wines === 0) {
     return (
-      <Card title="The cellar">
+      <Card title="Your Collection">
         <p className="card-message">
           Nothing synced yet. <Link to="/cellar">Sync the cellar</Link> to see it here.
         </p>
@@ -41,7 +41,7 @@ export function CellarValueCard() {
   // Bottles held, including bond; pending ones aren't in the cellar yet.
   const held = breakdown(page.wines.map((wine) => ({ ...wine, bottles: wine.inStock })));
   return (
-    <Card title="The cellar">
+    <Card title="Your Collection">
       <div className="stat-row">
         <StatTile
           label="Bottles in stock"

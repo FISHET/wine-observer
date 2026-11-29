@@ -18,11 +18,11 @@ export function RatingsCard() {
   const settings = useSettings();
 
   if (phase === 'loading' || settings.phase === 'loading') {
-    return <Card title="Ratings"><p className="card-message">Loading…</p></Card>;
+    return <Card title="Your Scores"><p className="card-message">Loading…</p></Card>;
   }
   if (error || !page || settings.error !== null) {
     return (
-      <Card title="Ratings">
+      <Card title="Your Scores">
         <p className="card-message">{error ?? settings.error ?? 'Could not load the scores.'}</p>
       </Card>
     );
@@ -31,7 +31,7 @@ export function RatingsCard() {
   const rated = ratings(page.tastings, { minWines: settings.settings.ratings.minWines });
   if (rated.wines === 0) {
     return (
-      <Card title="Ratings">
+      <Card title="Your Scores">
         <p className="card-message">
           Nothing scored yet. <Link to="/scores">Sync the scores</Link> to see them here.
         </p>
@@ -40,7 +40,7 @@ export function RatingsCard() {
   }
 
   return (
-    <Card title="Ratings">
+    <Card title="Your Scores">
       <div className="stat-row">
         <StatTile
           label="Wines scored"

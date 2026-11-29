@@ -57,6 +57,7 @@ const bottle = (overrides: Partial<ConsumedBottle>): ConsumedBottle => ({
   occasion: null,
   location: null,
   paid: null,
+  value: null,
   noteId: null,
   ...overrides,
 });
@@ -101,6 +102,15 @@ test('daysBetween counts whole days', () => {
 
 describe('parseConsumed', () => {
   const [larrivet, chapelDown] = parseConsumed(consumedCsv);
+
+  test("reads the bottle's valuation, treating 0 or blank as none", () => {
+    const [valued, zero, blank] = parseConsumed(
+      '"iConsumed","Value"\n"1","42.50"\n"2","0"\n"3",""\n',
+    );
+    assert.equal(valued!.value, 42.5);
+    assert.equal(zero!.value, null);
+    assert.equal(blank!.value, null);
+  });
 
   test('reads a bottle', () => {
     assert.equal(larrivet!.wine, 'Château Larrivet-Haut-Brion');
