@@ -48,7 +48,7 @@ export function FavouritesCard() {
           value={asMoney(page.value.average)}
           note={
             page.value.valuedBottles > 0
-              ? `Across the ${page.value.valuedBottles.toLocaleString('en-GB')} bottles with a valuation`
+              ? `Of the ${page.value.valuedBottles.toLocaleString('en-GB')} valued bottles`
               : 'No bottles with a valuation yet'
           }
         />

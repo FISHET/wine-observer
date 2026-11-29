@@ -49,6 +49,15 @@ export function CellarValueCard() {
           note={totals.pending > 0 ? `${totals.pending} more on order` : undefined}
         />
         <StatTile
+          label="Average value"
+          value={asMoney(totals.averageValue)}
+          note={
+            totals.unvaluedBottles > 0
+              ? `Of the ${(totals.bottles - totals.unvaluedBottles).toLocaleString('en-GB')} valued bottles`
+              : undefined
+          }
+        />
+        <StatTile
           label="Total value"
           value={asMoney(totals.value)}
           note={

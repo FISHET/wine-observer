@@ -15,7 +15,7 @@ export function HomePage() {
   useTitle(null);
 
   return (
-    <main>
+    <main className="home">
       <header>
         <h1 className="wordmark">WineObserver</h1>
       </header>

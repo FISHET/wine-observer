@@ -141,9 +141,16 @@ describe('totals', () => {
       // Ordered, not yet held: not part of the cellar's value.
       { iWine: '3', Pending: '6', Valuation: '30' },
     );
-    const { value, unvaluedBottles } = totals(parseCellar(csv));
+    const { value, unvaluedBottles, averageValue } = totals(parseCellar(csv));
     assert.equal(value, 270);
     assert.equal(unvaluedBottles, 2);
+    // £270 across the 6 valued bottles; the 2 unvalued ones don't drag it down.
+    assert.equal(averageValue, 45);
+  });
+
+  test('has no average value when no bottle in stock is valued', () => {
+    const csv = csvOf({ iWine: '1', Quantity: '3', Valuation: '' });
+    assert.equal(totals(parseCellar(csv)).averageValue, null);
   });
 });
 
