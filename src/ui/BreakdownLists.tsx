@@ -2,7 +2,8 @@ import { useState } from 'react';
 
 import type { Breakdown, Tally } from '../breakdown.ts';
 import type { RatedGroup, Ratings } from '../ratings.ts';
-import { pieSlices, slicePath, type Slice } from '../stylePie.ts';
+import { BOTTLE_WIDTH, bottleHeight, bottlePath, CAPSULE, SCORE_FLOOR } from '../bottle.ts';
+import { OTHER_COLOUR, pieSlices, slicePath, STYLE_COLOURS, type Slice } from '../stylePie.ts';
 import { Flag } from './Flag.tsx';
 
 const percent = (part: number, whole: number) => (whole === 0 ? 0 : (part / whole) * 100);
@@ -148,11 +149,57 @@ export function BreakdownLists({ breakdown, stylesLabel }: { breakdown: Breakdow
   );
 }
 
-/**
+/*
  * Scores in practice run from 50 (Vivino's lowest converts to 60) to 100, so
- * the bars start at 50: from zero, 88 and 94 would look the same.
+ * the bars and bottles start at SCORE_FLOOR (50): from zero, 88 and 94 would
+ * look the same.
  */
-const SCORE_FLOOR = 50;
+
+/** The tallest bottle, at a score of 100. */
+const BOTTLE_MAX = 110;
+
+/**
+ * One bottle per style, on a shared baseline, its height set by the style's
+ * average score and its colour the style's own, as in the pie.
+ */
+function ScoreBottles({ label, groups, empty }: { label: string; groups: RatedGroup[]; empty: string }) {
+  return (
+    <div className="tally">
+      <h3 className="tally-label">{label}</h3>
+      {groups.length === 0 ? (
+        <p className="tally-empty">{empty}</p>
+      ) : (
+        <ol className="bottles">
+          {groups.map((group) => {
+            const height = bottleHeight(group.average, BOTTLE_MAX);
+            return (
+              <li key={group.name} title={`${group.name}: average ${group.average.toFixed(1)} across ${group.wines} wines`}>
+                <span className="bottle-score">{group.average.toFixed(1)}</span>
+                <svg
+                  className="bottle"
+                  width={BOTTLE_WIDTH}
+                  height={height}
+                  viewBox={`0 0 ${BOTTLE_WIDTH} ${height}`}
+                  aria-hidden="true"
+                >
+                  <path d={bottlePath(height, height)} fill={STYLE_COLOURS[group.name] ?? OTHER_COLOUR} />
+                  <rect
+                    className="bottle-capsule"
+                    x={CAPSULE.x}
+                    y={0}
+                    width={CAPSULE.width}
+                    height={CAPSULE.height}
+                  />
+                </svg>
+                <span className="bottle-name">{group.name}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
+  );
+}
 
 function ratingRows(groups: RatedGroup[]): MeterRow[] {
   return groups.map((group) => ({
@@ -169,7 +216,7 @@ export function RatingLists({ ratings }: { ratings: Ratings }) {
   const empty = `None with ${ratings.minWines} wines scored yet.`;
   return (
     <div className="breakdown">
-      <MeterList label="Styles by Score" rows={ratingRows(ratings.styles)} empty={empty} />
+      <ScoreBottles label="Styles by Score" groups={ratings.styles} empty={empty} />
       <MeterList label="Regions" rows={ratingRows(ratings.regions)} flags empty={empty} />
       <MeterList label="Grapes" rows={ratingRows(ratings.grapes)} empty={empty} />
     </div>

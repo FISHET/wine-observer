@@ -427,6 +427,51 @@ a {
   text-align: right;
 }
 
+/* Styles by score: a bottle per style, side by side on one baseline. */
+.bottles {
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-end;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bottles li {
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+/* Each SVG is exactly its bottle's height, so the score sits on its cap. */
+.bottle {
+  display: block;
+  overflow: visible;
+}
+
+.bottle path {
+  stroke: rgb(43 33 24 / 0.25);
+  stroke-width: 1px;
+}
+
+.bottle-capsule {
+  fill: var(--ink);
+  opacity: 0.8;
+}
+
+.bottle-score {
+  color: var(--ink);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bottle-name {
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
 .flag {
   flex: none;
   border-radius: 2px;
@@ -439,14 +484,14 @@ a {
 }
 
 /*
- * A card's parts (title, figures, lists, note) sit on the dashboard's own
- * rows through subgrid, so the same part lines up across the cards in a row
- * even when one wraps and the other doesn't. A card with fewer parts, such
- * as one still loading, simply leaves its later rows empty.
+ * A card's parts (title, figures, the three sections of its breakdown, note)
+ * sit on the dashboard's own rows through subgrid, so the same part lines up
+ * across the cards in a row even when one is taller or wraps. A card with
+ * fewer parts, such as one still loading, simply leaves its later rows empty.
  */
 .card {
   display: grid;
-  grid-row: span 4;
+  grid-row: span 6;
   grid-template-rows: subgrid;
   row-gap: 0;
   align-content: start;
@@ -460,8 +505,21 @@ a {
   border-bottom: 1px solid var(--line);
 }
 
+/* Each section of the breakdown takes a dashboard row of its own. */
 .card > .breakdown {
-  padding-top: 1rem;
+  display: contents;
+}
+
+/* Divided like the figures above: a rule under each section but the last. */
+.card > .breakdown > .tally {
+  margin: 0;
+  padding: 1rem 0 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.card > .breakdown > .tally:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
 }
 
 .card-title {
