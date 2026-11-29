@@ -372,6 +372,61 @@ a {
   background: var(--wine);
 }
 
+/* The styles pie: the chart, with its legend beside it. */
+.pie {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.pie-chart {
+  flex: none;
+  width: 96px;
+  height: 96px;
+}
+
+/* A 2px gap of card between slices. */
+.pie-chart path,
+.pie-chart circle {
+  stroke: #fff;
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  transition: opacity 0.15s;
+}
+
+.pie-legend {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pie-legend li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto 2.6em;
+  align-items: center;
+  column-gap: 0.5rem;
+  font-size: 13.5px;
+  transition: opacity 0.15s;
+}
+
+.pie-legend li.is-dimmed {
+  opacity: 0.45;
+}
+
+.pie-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.pie-share {
+  text-align: right;
+}
+
 .flag {
   flex: none;
   border-radius: 2px;

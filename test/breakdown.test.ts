@@ -63,6 +63,12 @@ describe('breakdown', () => {
     assert.deepEqual(fav.styles[0], { name: 'Sparkling', bottles: 3 });
   });
 
+  test('keeps every style for the pie as well as the top three', () => {
+    const fav = breakdown(['Red', 'White', 'Rosé', 'Fortified'].map((style) => line({ style })));
+    assert.equal(fav.styles.length, 3);
+    assert.deepEqual(fav.allStyles.map((s) => s.name), ['Fortified', 'Red', 'Rosé', 'White']);
+  });
+
   test('keeps the top three, ties in name order', () => {
     const fav = breakdown(['Syrah', 'Merlot', 'Gamay', 'Zinfandel'].map((grape) => line({ grape })));
     assert.deepEqual(fav.grapes.map((g) => g.name), ['Gamay', 'Merlot', 'Syrah']);

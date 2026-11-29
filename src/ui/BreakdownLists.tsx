@@ -1,5 +1,8 @@
+import { useState } from 'react';
+
 import type { Breakdown, Tally } from '../breakdown.ts';
 import type { RatedGroup, Ratings } from '../ratings.ts';
+import { pieSlices, slicePath, type Slice } from '../stylePie.ts';
 import { Flag } from './Flag.tsx';
 
 const percent = (part: number, whole: number) => (whole === 0 ? 0 : (part / whole) * 100);
@@ -60,11 +63,85 @@ function tallyRows(tallies: Tally[], total: number): MeterRow[] {
   });
 }
 
-/** The top styles, regions (with flags) and grapes of a breakdown. */
+const PIE_RADIUS = 48;
+
+/**
+ * Every style's share as a pie, with a legend that names each slice and gives
+ * its figures. Hovering a slice or its legend row picks it out.
+ */
+function StylePie({ styles }: { styles: Tally[] }) {
+  const [hovered, setHovered] = useState<string | null>(null);
+  const slices = pieSlices(styles);
+  const total = slices.reduce((sum, s) => sum + s.bottles, 0);
+
+  const title = (s: Slice) =>
+    `${s.name}: ${s.bottles} bottles · ${Math.round(s.share * 100)}% of ${total}` +
+    (s.includes ? ` (${s.includes})` : '');
+
+  let start = 0;
+  const arcs = slices.map((slice) => {
+    const arc = { slice, start, end: start + slice.share };
+    start = arc.end;
+    return arc;
+  });
+
+  const hover = (name: string | null) => () => setHovered(name);
+  const dimmed = (name: string) => hovered !== null && hovered !== name;
+
+  return (
+    <div className="tally">
+      <h3 className="tally-label">Styles</h3>
+      <div className="pie">
+        <svg
+          className="pie-chart"
+          viewBox={`0 0 ${PIE_RADIUS * 2} ${PIE_RADIUS * 2}`}
+          role="img"
+          aria-label={slices.map((s) => `${s.name} ${Math.round(s.share * 100)}%`).join(', ')}
+        >
+          {arcs.map(({ slice, start, end }) => {
+            const props = {
+              fill: slice.colour,
+              opacity: dimmed(slice.name) ? 0.35 : 1,
+              onMouseEnter: hover(slice.name),
+              onMouseLeave: hover(null),
+            };
+            return slice.share >= 1 ? (
+              <circle key={slice.name} cx={PIE_RADIUS} cy={PIE_RADIUS} r={PIE_RADIUS} {...props}>
+                <title>{title(slice)}</title>
+              </circle>
+            ) : (
+              <path key={slice.name} d={slicePath(start, end, PIE_RADIUS)} {...props}>
+                <title>{title(slice)}</title>
+              </path>
+            );
+          })}
+        </svg>
+        <ul className="pie-legend">
+          {slices.map((slice) => (
+            <li
+              key={slice.name}
+              title={title(slice)}
+              className={dimmed(slice.name) ? 'is-dimmed' : undefined}
+              onMouseEnter={hover(slice.name)}
+              onMouseLeave={hover(null)}
+            >
+              <span className="pie-swatch" style={{ background: slice.colour }} aria-hidden="true" />
+              <span className="tally-name">{slice.name}</span>
+              <span className="tally-count">{slice.bottles}</span>
+              <span className="tally-count pie-share">{Math.round(slice.share * 100)}%</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+/** Every style as a pie, then the top regions (with flags) and grapes of a breakdown. */
 export function BreakdownLists({ breakdown }: { breakdown: Breakdown }) {
   return (
     <div className="breakdown">
-      <MeterList label="Styles" rows={tallyRows(breakdown.styles, breakdown.bottles)} />
+      <StylePie styles={breakdown.allStyles} />
       <MeterList label="Regions" rows={tallyRows(breakdown.regions, breakdown.bottles)} flags />
       <MeterList label="Grapes" rows={tallyRows(breakdown.grapes, breakdown.bottles)} />
     </div>

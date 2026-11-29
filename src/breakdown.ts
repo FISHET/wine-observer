@@ -25,6 +25,8 @@ export type Breakdown = {
   /** Every bottle counted, the whole each tally is a share of. */
   bottles: number;
   styles: Tally[];
+  /** Every style, most first, so a pie can show the whole split. */
+  allStyles: Tally[];
   regions: Tally[];
   grapes: Tally[];
 };
@@ -61,12 +63,15 @@ function top(
 }
 
 export function breakdown(items: readonly Countable[], n = 3): Breakdown {
+  const styleOf = (i: Countable) => {
+    const style = broadStyle(i.style);
+    return style ? { name: style } : null;
+  };
+  const allStyles = top(items, styleOf, Infinity);
   return {
     bottles: items.reduce((sum, item) => sum + Math.max(item.bottles, 0), 0),
-    styles: top(items, (i) => {
-      const style = broadStyle(i.style);
-      return style ? { name: style } : null;
-    }, n),
+    styles: allStyles.slice(0, n),
+    allStyles,
     // Keyed with the country too: there's more than one Georgia.
     regions: top(items, (i) => (i.regionGroup ? { name: i.regionGroup, country: i.country } : null), n),
     grapes: top(items, (i) => (i.grape ? { name: i.grape } : null), n),
