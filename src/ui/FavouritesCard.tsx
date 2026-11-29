@@ -1,5 +1,6 @@
 import type { ConsumedData } from '../api.ts';
 import { breakdown } from '../breakdown.ts';
+import { asMoney } from '../table.ts';
 import { BreakdownLists } from './BreakdownLists.tsx';
 import { Card } from './Card.tsx';
 import { Link } from './router.tsx';
@@ -14,18 +15,18 @@ export function FavouritesCard() {
   const { page, phase, error } = useSynced<ConsumedData>('/api/consumed', '/api/consumed/sync');
 
   if (phase === 'loading') {
-    return <Card title="Favourites"><p className="card-message">Loading…</p></Card>;
+    return <Card title="Your History"><p className="card-message">Loading…</p></Card>;
   }
   if (error || !page) {
     return (
-      <Card title="Favourites">
+      <Card title="Your History">
         <p className="card-message">{error ?? 'Could not load what has been consumed.'}</p>
       </Card>
     );
   }
   if (page.wines.length === 0) {
     return (
-      <Card title="Favourites">
+      <Card title="Your History">
         <p className="card-message">
           Nothing consumed yet. <Link to="/consumed">Sync it</Link> to see it here.
         </p>
@@ -35,12 +36,21 @@ export function FavouritesCard() {
 
   const drunk = breakdown(page.wines);
   return (
-    <Card title="Favourites">
+    <Card title="Your History">
       <div className="stat-row">
         <StatTile
           label="Bottles consumed"
           value={drunk.bottles.toLocaleString('en-GB')}
           note={`${page.totals.wines.toLocaleString('en-GB')} different wines`}
+        />
+        <StatTile
+          label="Average value"
+          value={asMoney(page.value.average)}
+          note={
+            page.value.valuedBottles > 0
+              ? `Across the ${page.value.valuedBottles.toLocaleString('en-GB')} bottles with a valuation`
+              : 'No bottles with a valuation yet'
+          }
         />
       </div>
       <BreakdownLists breakdown={drunk} stylesLabel="Styles Consumed" />

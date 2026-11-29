@@ -25,10 +25,12 @@ import { join } from 'node:path';
 
 import {
   consumedTotals,
+  consumedValue,
   mergeWines,
   unmappedRegions,
   unmappedStyles,
   type ConsumedTotals,
+  type ConsumedValue,
   type ConsumedWine,
 } from './consumed.ts';
 import { buildTastings, scoresTotals, type ScoresTotals, type Tasting } from './scores.ts';
@@ -71,6 +73,8 @@ export type Cellar = SyncedPage & {
 export type ConsumedData = SyncedPage & {
   wines: ConsumedWine[];
   totals: ConsumedTotals;
+  /** The average value of the bottles drunk that CellarTracker has a valuation for. */
+  value: ConsumedValue;
   /** Check-ins read from the Vivino export, or null when there is none. */
   vivinoCheckIns: number | null;
   /** Vivino rows skipped because they don't say which wine it was. */
@@ -236,23 +240,22 @@ export function createApi(options: ApiOptions) {
       ...(purchases?.csv ? parseProducers(purchases.csv) : []),
       ...(notes?.csv ? parseProducers(notes.csv) : []),
     ]);
-    const entries = buildEntries(
-      fillProducers(consumed?.csv ? parseConsumed(consumed.csv) : [], producers),
-      notes?.csv ? parseNotes(notes.csv) : [],
-    );
+    const bottles = fillProducers(consumed?.csv ? parseConsumed(consumed.csv) : [], producers);
+    const entries = buildEntries(bottles, notes?.csv ? parseNotes(notes.csv) : []);
     const read = await readVivino();
     const vivino = read?.export ?? null;
     const merged = mergeWines(entries, vivino?.checkIns ?? [], await readGrapeStyles(), await readRegions());
-    return { tables, vivino, hasWishlist: read?.hasWishlist ?? false, merged };
+    return { tables, bottles, vivino, hasWishlist: read?.hasWishlist ?? false, merged };
   }
 
   async function readConsumed(): Promise<ConsumedData> {
-    const { tables, vivino, hasWishlist, merged } = await readMerged();
+    const { tables, bottles, vivino, hasWishlist, merged } = await readMerged();
     const wines = merged.map((m) => m.line);
     return {
       ...freshness(tables),
       wines,
       totals: consumedTotals(wines),
+      value: consumedValue(bottles),
       vivinoCheckIns: vivino?.checkIns.length ?? null,
       vivinoUnidentified: vivino?.unidentified ?? 0,
       vivinoWishlisted: vivino && hasWishlist ? vivino.wishlisted : null,

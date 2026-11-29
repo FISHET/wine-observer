@@ -256,6 +256,22 @@ export function consumedTotals(lines: readonly ConsumedWine[]): ConsumedTotals {
   };
 }
 
+export type ConsumedValue = {
+  /** Mean valuation of the bottles that have one, or null when none do. */
+  average: number | null;
+  /** Bottles behind the average. Vivino records no value, so only CellarTracker's count. */
+  valuedBottles: number;
+};
+
+/** The average value of the bottles drunk, leaving out any with no valuation. */
+export function consumedValue(bottles: readonly { value: number | null }[]): ConsumedValue {
+  const values = bottles.flatMap((b) => (b.value === null ? [] : [b.value]));
+  return {
+    average: values.length === 0 ? null : values.reduce((sum, v) => sum + v, 0) / values.length,
+    valuedBottles: values.length,
+  };
+}
+
 /** "CellarTracker", "Vivino" or "Both". */
 export function sourceLabel(line: ConsumedWine): string {
   if (line.counts.CellarTracker > 0 && line.counts.Vivino > 0) return 'Both';
