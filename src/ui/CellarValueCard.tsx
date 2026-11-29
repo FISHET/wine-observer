@@ -58,7 +58,7 @@ export function CellarValueCard() {
           }
         />
       </div>
-      <BreakdownLists breakdown={held} />
+      <BreakdownLists breakdown={held} stylesLabel="Styles in Cellar" />
       <p className="stat-note">By bottles in stock, including any in bond.</p>
     </Card>
   );

@@ -43,7 +43,7 @@ export function FavouritesCard() {
           note={`${page.totals.wines.toLocaleString('en-GB')} different wines`}
         />
       </div>
-      <BreakdownLists breakdown={drunk} />
+      <BreakdownLists breakdown={drunk} stylesLabel="Styles Consumed" />
       <p className="stat-note">By bottles drunk.</p>
     </Card>
   );
