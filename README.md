@@ -185,7 +185,7 @@ docker login ghcr.io -u <github user>   # once; see below
 docker run -d --name cellar --restart unless-stopped \
   -p 8080:8080 -e TZ=Europe/London \
   -v "$PWD/data:/app/data" \
-  -v "$PWD/.env.local:/app/.env.local:ro" \
+  --env-file .env.local \
   ghcr.io/fishet/wine-observer:latest
 docker logs -f cellar
 ```
@@ -201,15 +201,20 @@ its `sha-<short sha>` tag instead of `latest`.
 - **Logging in:** the package is private by default. Create a classic personal
   access token with only `read:packages` and use it as the password. Making
   the package public on GitHub removes this step. The image holds no secrets:
-  the credentials come from the mounted `.env.local`.
+  the credentials come from `.env.local` at run time.
 - **Locally**, `docker compose up -d --build` builds and runs the same image
   against the checkout's `data/`.
 
 Then open `http://<server>:8080` from the LAN. There is no login, so don't
 expose the port beyond the LAN.
 
-- **`.env.local` must exist before the first run.** It's bind-mounted read-only,
-  and if it's missing Docker creates an empty *directory* in its place.
+- **`.env.local` is passed with `--env-file`, not mounted.** A bind mount
+  (`-v`, and even `--mount` on Docker Desktop) silently creates an empty
+  *directory* when the file is missing. `--env-file` is read by the docker CLI,
+  so a missing file stops the run with an error and nothing is created.
+  Docker takes each value literally: `#` is kept, but so are quotes, so don't
+  quote values. (`compose.yaml` still mounts it; if a directory ever turns up
+  there, the log says `.env.local is a directory, not a file` at startup.)
 - **`data/` must be writable by uid 1000**, the container's node user, because
   the sync writes the CSVs there: `chown -R 1000:1000 data` if need be.
 
