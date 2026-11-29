@@ -181,14 +181,21 @@ export type CellarTotals = {
   value: number;
   /** Bottles in stock with no valuation, so left out of `value`. */
   unvaluedBottles: number;
+  /** `value` per valued bottle in stock, or null when none is valued. */
+  averageValue: number | null;
 };
 
 export function totals(wines: Wine[]): CellarTotals {
+  const bottles = wines.reduce((sum, w) => sum + w.inStock, 0);
+  const value = wines.reduce((sum, w) => sum + (w.value ?? 0) * w.inStock, 0);
+  const unvaluedBottles = wines.reduce((sum, w) => sum + (w.value === null ? w.inStock : 0), 0);
+  const valuedBottles = bottles - unvaluedBottles;
   return {
     wines: wines.length,
-    bottles: wines.reduce((sum, w) => sum + w.inStock, 0),
+    bottles,
     pending: wines.reduce((sum, w) => sum + w.pending, 0),
-    value: wines.reduce((sum, w) => sum + (w.value ?? 0) * w.inStock, 0),
-    unvaluedBottles: wines.reduce((sum, w) => sum + (w.value === null ? w.inStock : 0), 0),
+    value,
+    unvaluedBottles,
+    averageValue: valuedBottles > 0 ? value / valuedBottles : null,
   };
 }
