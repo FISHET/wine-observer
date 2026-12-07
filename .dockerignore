@@ -2,6 +2,7 @@ node_modules
 dist
 data/*
 !data/*.json
+data/storage.json
 docs
 .env
 .env.local

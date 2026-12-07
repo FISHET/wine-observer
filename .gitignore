@@ -10,6 +10,9 @@ wine-observer.iml
 # Synced CellarTracker data (regenerate with `npm run sync`)
 data/*.csv
 
+# Where the bottles are: written by the app, personal
+data/storage.json
+
 # Editor
 .idea/
 *.iml
