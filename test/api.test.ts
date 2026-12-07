@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import test, { describe } from 'node:test';
 
 import {
@@ -36,6 +37,8 @@ function call(
   api: ReturnType<typeof createApi>,
   method: string,
   url: string,
+  /** A JSON request body, as sent by the page. */
+  body?: unknown,
 ): Promise<Result> {
   return new Promise((resolve, reject) => {
     const res = {
@@ -52,7 +55,10 @@ function call(
       },
     } as unknown as ServerResponse;
 
-    api({ method, url } as IncomingMessage, res, (error) => {
+    const chunks = body === undefined ? [] : [Buffer.from(JSON.stringify(body))];
+    const req = Object.assign(Readable.from(chunks), { method, url }) as unknown as IncomingMessage;
+
+    api(req, res, (error) => {
       if (error) reject(error);
       else resolve({ status: 0, body: null, nexted: true });
     });
@@ -522,5 +528,144 @@ describe('routing', () => {
     const dataDir = await newDataDir();
     const { status } = await call(createApi({ dataDir }), 'GET', '/api/nope');
     assert.equal(status, 404);
+  });
+});
+
+describe('PUT /api/storage/racks/:id', () => {
+  const rack = { name: 'Wine rack', columns: 10, rows: 15, columnLabels: ['Australia', 'France 1'] };
+
+  test('saves a new rack to data/storage.json and returns the storage', async () => {
+    const dataDir = await newDataDir();
+    const { status, body } = await call(createApi({ dataDir }), 'PUT', '/api/storage/racks/rack-a', rack);
+    assert.equal(status, 200);
+    assert.deepEqual(body, { racks: [{ id: 'rack-a', ...rack }], placements: [], fridges: [], fridgePlacements: [], bonds: [], bondPlacements: [], enPrimeur: [] });
+
+    const saved = JSON.parse(await readFile(join(dataDir, 'storage.json'), 'utf8'));
+    assert.equal(saved.racks[0].name, 'Wine rack');
+  });
+
+  test('the cellar carries the storage and flags bottles placed but no longer in stock', async () => {
+    const dataDir = await newDataDir();
+    await writeFile(filePath(dataDir), csv, 'utf8');
+    await writeFile(
+      join(dataDir, 'storage.json'),
+      JSON.stringify({
+        racks: [{ id: 'rack-a', ...rack }],
+        // Chapel Down (iWine 2) has 1 in stock, but 2 are placed.
+        placements: [
+          { wineId: '2', rack: 'rack-a', column: 1, position: 1 },
+          { wineId: '2', rack: 'rack-a', column: 1, position: 2 },
+        ],
+      }),
+      'utf8',
+    );
+    const { body } = await call(createApi({ dataDir }), 'GET', '/api/cellar');
+    assert.equal((body as Cellar).storage.placements.length, 2);
+    assert.deepEqual((body as Cellar).storageProblems, [{ wineId: '2', placed: 2, held: 1 }]);
+  });
+
+  test('says what is wrong with a bad rack, and saves nothing', async () => {
+    const dataDir = await newDataDir();
+    const api = createApi({ dataDir });
+    const { status, body } = await call(api, 'PUT', '/api/storage/racks/rack-a', { ...rack, rows: 0 });
+    assert.equal(status, 400);
+    assert.match(body.error, /rows should be a whole number/);
+    assert.deepEqual((await call(api, 'GET', '/api/cellar')).body.storage, { racks: [], placements: [], fridges: [], fridgePlacements: [], bonds: [], bondPlacements: [], enPrimeur: [] });
+  });
+
+  test('keeps both of two saves sent at once', async () => {
+    const dataDir = await newDataDir();
+    const api = createApi({ dataDir });
+    await Promise.all([
+      call(api, 'PUT', '/api/storage/racks/rack-a', rack),
+      call(api, 'PUT', '/api/storage/racks/rack-b', { ...rack, name: 'Garage' }),
+    ]);
+    const { body } = await call(api, 'GET', '/api/cellar');
+    assert.deepEqual(body.storage.racks.map((r: { id: string }) => r.id).sort(), ['rack-a', 'rack-b']);
+  });
+});
+
+describe('PUT /api/storage/fridges/:id', () => {
+  const fridge = {
+    name: 'Left fridge',
+    shelves: [
+      { label: 'Top', capacity: 7, zone: 'Upper' },
+      { label: '', capacity: 9, zone: 'Lower' },
+    ],
+    zones: [
+      { name: 'Upper', temperature: 16 },
+      { name: 'Lower', temperature: 12 },
+    ],
+    humidity: null,
+  };
+
+  test('saves a fridge beside the racks', async () => {
+    const dataDir = await newDataDir();
+    const api = createApi({ dataDir });
+    await call(api, 'PUT', '/api/storage/racks/rack-a', { name: 'Wine rack', columns: 2, rows: 2, columnLabels: [] });
+    const { status, body } = await call(api, 'PUT', '/api/storage/fridges/fridge-l', fridge);
+    assert.equal(status, 200);
+    assert.equal(body.racks.length, 1);
+    assert.deepEqual(body.fridges, [{ id: 'fridge-l', ...fridge }]);
+  });
+
+  test('says what is wrong with a bad fridge', async () => {
+    const { status, body } = await call(createApi({ dataDir: await newDataDir() }), 'PUT', '/api/storage/fridges/f', {
+      ...fridge,
+      shelves: [],
+    });
+    assert.equal(status, 400);
+    assert.match(body.error, /shelves should be a list of 1 to/);
+  });
+});
+
+describe('POST /api/storage/racks/:id/move', () => {
+  test('swaps two bottles and saves the result', async () => {
+    const dataDir = await newDataDir();
+    await writeFile(
+      join(dataDir, 'storage.json'),
+      JSON.stringify({
+        racks: [{ id: 'rack-a', name: 'Wine rack', columns: 2, rows: 2, columnLabels: [] }],
+        placements: [
+          { wineId: '1', rack: 'rack-a', column: 1, position: 1 },
+          { wineId: '2', rack: 'rack-a', column: 2, position: 2 },
+        ],
+      }),
+      'utf8',
+    );
+    const api = createApi({ dataDir });
+    const { status, body } = await call(api, 'POST', '/api/storage/racks/rack-a/move', {
+      from: { column: 1, position: 1 },
+      to: { column: 2, position: 2 },
+    });
+    assert.equal(status, 200);
+    assert.deepEqual(
+      body.placements.map((p: { wineId: string; column: number }) => [p.wineId, p.column]),
+      [
+        ['1', 2],
+        ['2', 1],
+      ],
+    );
+    const saved = JSON.parse(await readFile(join(dataDir, 'storage.json'), 'utf8'));
+    assert.equal(saved.placements[0].column, 2);
+  });
+});
+
+describe('en primeur endpoints', () => {
+  test('mark, date and then arrive a wine in bond', async () => {
+    const dataDir = await newDataDir();
+    await writeFile(
+      join(dataDir, 'storage.json'),
+      JSON.stringify({ bonds: [{ id: 'bond-lw', name: 'L&W' }], bondPlacements: [{ wineId: '1', bond: 'bond-lw' }] }),
+      'utf8',
+    );
+    const api = createApi({ dataDir });
+    const marked = await call(api, 'PUT', '/api/storage/bonds/bond-lw/en-primeur/1', { expected: 'Spring 2027' });
+    assert.equal(marked.status, 200);
+    assert.deepEqual(marked.body.enPrimeur, [{ bond: 'bond-lw', wineId: '1', expected: 'Spring 2027' }]);
+
+    const arrived = await call(api, 'DELETE', '/api/storage/bonds/bond-lw/en-primeur/1');
+    assert.deepEqual(arrived.body.enPrimeur, []);
+    assert.equal(arrived.body.bondPlacements.length, 1);
   });
 });

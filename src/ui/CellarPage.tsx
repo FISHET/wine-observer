@@ -1,14 +1,94 @@
+import { useMemo, useState } from 'react';
+
 import type { Cellar } from '../api.ts';
-import { CELLAR_TABLES } from '../pageTables.ts';
 import { columns } from '../columns.ts';
+import { locationColumn } from '../locationColumn.ts';
+import { CELLAR_TABLES } from '../pageTables.ts';
+import { bondTotals, onlyInBond, type FridgeInput, type RackInput, type Slot, type Storage } from '../storage.ts';
+import type { Wine } from '../wine.ts';
+import { BondCard, BondEditor } from './BondCard.tsx';
 import { DataTable } from './DataTable.tsx';
+import { FridgeCard, FridgeEditor } from './FridgeCard.tsx';
+import { Notice } from './Notice.tsx';
+import { RackCard, RackEditor } from './RackCard.tsx';
 import { SyncedLayout } from './SyncedLayout.tsx';
 import { useSynced } from './useSynced.ts';
+
+/** Sends a change to storage and returns the storage as the server now has it. */
+async function sendStorage(method: 'PUT' | 'POST' | 'DELETE', path: string, input?: unknown): Promise<Storage> {
+  const response = await fetch(`/api/storage/${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: input === undefined ? undefined : JSON.stringify(input),
+  });
+  const body = (await response.json().catch(() => null)) as (Storage & { error?: string }) | null;
+  if (!response.ok || !body) throw new Error(body?.error ?? `Saving failed: ${response.status}`);
+  return body;
+}
+
+const putUnit = (kind: 'racks' | 'fridges' | 'bonds', id: string, input: RackInput | FridgeInput | { name: string }) =>
+  sendStorage('PUT', `${kind}/${encodeURIComponent(id)}`, input);
+
+/** Whether bond is shown, remembered in this browser; off when nothing is stored. */
+const SHOW_BOND_KEY = 'cellar.showBond';
+
+function readShowBond(): boolean {
+  try {
+    return localStorage.getItem(SHOW_BOND_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 export function CellarPage() {
   const state = useSynced<Cellar>('/api/cellar', '/api/sync');
   const cellar = state.page;
   const counts = cellar?.totals;
+
+  // A save returns the new storage; it stands in for the page's copy until the next load.
+  const [saved, setSaved] = useState<Storage | null>(null);
+  const storage = saved ?? cellar?.storage ?? null;
+  const [adding, setAdding] = useState<'rack' | 'fridge' | 'bond account' | null>(null);
+
+  const saveRack = async (id: string, input: RackInput) => setSaved(await putUnit('racks', id, input));
+  const saveFridge = async (id: string, input: FridgeInput) => setSaved(await putUnit('fridges', id, input));
+  const saveBond = async (id: string, input: { name: string }) => setSaved(await putUnit('bonds', id, input));
+  const saveEnPrimeur = async (bondId: string, wineId: string, change: { expected: string | null } | 'arrived') => {
+    const path = `bonds/${encodeURIComponent(bondId)}/en-primeur/${encodeURIComponent(wineId)}`;
+    setSaved(await (change === 'arrived' ? sendStorage('DELETE', path) : sendStorage('PUT', path, change)));
+  };
+  const moveInRack = async (rackId: string, from: Slot, to: Slot) =>
+    setSaved(await sendStorage('POST', `racks/${encodeURIComponent(rackId)}/move`, { from, to }));
+  const newId = (kind: string) => `${kind}-${Date.now().toString(36)}`;
+
+  const wines = useMemo(() => new Map<string, Wine>(cellar?.wines.map((w) => [w.id, w]) ?? []), [cellar]);
+  const hasStorage = !!storage && storage.racks.length + storage.fridges.length + storage.bonds.length > 0;
+  const tableColumns = useMemo(
+    () => (storage && hasStorage ? [...columns, locationColumn(storage)] : columns),
+    [storage, hasStorage],
+  );
+
+  const problems = cellar?.storageProblems ?? [];
+
+  // Mostly this page answers "what's in the house", so bond is hidden unless asked for.
+  const [showBond, setShowBond] = useState(readShowBond);
+  const toggleBond = (show: boolean) => {
+    setShowBond(show);
+    try {
+      localStorage.setItem(SHOW_BOND_KEY, show ? '1' : '0');
+    } catch {
+      // Storage blocked: the choice lasts until the page reloads.
+    }
+  };
+  const bond = storage ? bondTotals(storage) : null;
+  const tableRows = useMemo(() => {
+    const all = cellar?.wines ?? [];
+    if (showBond || !storage) return all;
+    const held = new Map<string, number>();
+    for (const w of all) held.set(w.id, (held.get(w.id) ?? 0) + w.inStock + w.pending);
+    const hidden = onlyInBond(storage, held);
+    return all.filter((w) => !hidden.has(w.id));
+  }, [cellar, storage, showBond]);
 
   return (
     <SyncedLayout
@@ -25,11 +105,126 @@ export function CellarPage() {
           No cellar data yet. Hit <strong>Sync</strong> to pull it from CellarTracker.
         </>
       }
+      options={
+        bond && storage && storage.bonds.length > 0 ? (
+          <label>
+            <input type="checkbox" checked={showBond} onChange={(e) => toggleBond(e.target.checked)} />
+            Show in bond
+            <span className="stat-note">
+              · {bond.bottles} {bond.bottles === 1 ? 'bottle' : 'bottles'}
+              {bond.enPrimeur > 0 && `, ${bond.enPrimeur} en primeur`}
+            </span>
+          </label>
+        ) : null
+      }
     >
+      {problems.length > 0 && (
+        <Notice>
+          {problems.length === 1 ? 'One wine has' : `${problems.length} wines have`} more bottles placed than
+          in stock or on order, usually because a bottle was drunk but is still placed here:{' '}
+          {problems
+            .map((p) => `${wines.get(p.wineId)?.wine ?? `iWine ${p.wineId}`} (${p.placed} placed, ${p.held} held)`)
+            .join('; ')}
+          .
+        </Notice>
+      )}
+
+      {storage && (
+        <div className="racks">
+          {/* Racks, then fridges, then bond accounts, each on rows of their own, side by side where they fit. */}
+          {storage.racks.length > 0 && (
+            <div className="storage-row">
+              {storage.racks.map((rack) => (
+                <RackCard
+                  key={rack.id}
+                  rack={rack}
+                  placements={storage.placements.filter((p) => p.rack === rack.id)}
+                  wines={wines}
+                  onSave={saveRack}
+                  onMove={moveInRack}
+                />
+              ))}
+            </div>
+          )}
+          {storage.fridges.length > 0 && (
+            <div className="storage-row">
+              {storage.fridges.map((fridge) => (
+                <FridgeCard
+                  key={fridge.id}
+                  fridge={fridge}
+                  placements={storage.fridgePlacements.filter((p) => p.fridge === fridge.id)}
+                  wines={wines}
+                  onSave={saveFridge}
+                />
+              ))}
+            </div>
+          )}
+          {showBond && storage.bonds.length > 0 && (
+            <div className="storage-row">
+              {storage.bonds.map((bond) => (
+                <BondCard
+                  key={bond.id}
+                  bond={bond}
+                  placements={storage.bondPlacements.filter((p) => p.bond === bond.id)}
+                  enPrimeur={storage.enPrimeur.filter((e) => e.bond === bond.id)}
+                  wines={wines}
+                  onSave={saveBond}
+                  onEnPrimeur={saveEnPrimeur}
+                />
+              ))}
+            </div>
+          )}
+          {adding ? (
+            <section className="rack-card">
+              <div className="rack-head">
+                <h2 className="card-title">New {adding}</h2>
+                <button type="button" className="link" onClick={() => setAdding(null)}>
+                  Cancel
+                </button>
+              </div>
+              {adding === 'rack' ? (
+                <RackEditor
+                  onSave={async (input) => {
+                    await saveRack(newId('rack'), input);
+                    setAdding(null);
+                  }}
+                />
+              ) : adding === 'fridge' ? (
+                <FridgeEditor
+                  onSave={async (input) => {
+                    await saveFridge(newId('fridge'), input);
+                    setAdding(null);
+                  }}
+                />
+              ) : (
+                <BondEditor
+                  onSave={async (input) => {
+                    await saveBond(newId('bond'), input);
+                    setAdding(null);
+                  }}
+                />
+              )}
+            </section>
+          ) : (
+            <div className="add-storage">
+              <button type="button" className="add-rack" onClick={() => setAdding('rack')}>
+                + Add a rack
+              </button>
+              <button type="button" className="add-rack" onClick={() => setAdding('fridge')}>
+                + Add a fridge
+              </button>
+              <button type="button" className="add-rack" onClick={() => setAdding('bond account')}>
+                + Add a bond account
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {cellar && cellar.wines.length > 0 && (
         <DataTable
-          rows={cellar.wines}
-          columns={columns}
+          rows={tableRows}
+          columns={tableColumns}
           rowKey={(w) => `${w.id}-${w.size}-${w.vintage ?? 'NV'}`}
           initialSort={{ key: 'producer', direction: 'asc' }}
         />

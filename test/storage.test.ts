@@ -1,0 +1,364 @@
+import assert from 'node:assert/strict';
+import test, { describe } from 'node:test';
+
+import {
+  columnName,
+  describePlacement,
+  overPlaced,
+  parseStorage,
+  locationsByWine,
+  bondTotals,
+  clearEnPrimeur,
+  moveInRack,
+  onlyInBond,
+  saveBond,
+  setEnPrimeur,
+  saveFridge,
+  saveRack,
+  StorageError,
+  type Rack,
+  type Storage,
+} from '../src/storage.ts';
+
+const rack: Rack = {
+  id: 'rack-a',
+  name: 'Wine rack',
+  columns: 3,
+  rows: 4,
+  columnLabels: ['France 1', '', 'Spain'],
+};
+
+const storage = (placements: Storage['placements'] = []): Storage => ({
+  racks: [rack],
+  placements,
+  fridges: [],
+  fridgePlacements: [],
+  bonds: [],
+  bondPlacements: [],
+  enPrimeur: [],
+});
+
+const fridgeInput = {
+  name: 'Left fridge',
+  shelves: [
+    { label: 'Top', capacity: 2, zone: 'Upper' },
+    { label: '', capacity: 3, zone: 'Lower' },
+  ],
+  zones: [
+    { name: 'Upper', temperature: 16 },
+    { name: 'Lower', temperature: 11.5 },
+  ],
+  humidity: 65,
+};
+
+/** Storage with the fridge above and these bottles on its shelves. */
+const withFridge = (...shelves: number[]): Storage => ({
+  ...storage(),
+  fridges: [{ id: 'fridge-l', ...fridgeInput }],
+  fridgePlacements: shelves.map((shelf, i) => ({ wineId: String(100 + i), fridge: 'fridge-l', shelf })),
+});
+
+const json = (value: unknown) => JSON.stringify(value);
+
+describe('parseStorage', () => {
+  test('reads racks and placements', () => {
+    const read = parseStorage(json(storage([{ wineId: '100', rack: 'rack-a', column: 1, position: 2 }])));
+    assert.equal(read.racks[0]!.name, 'Wine rack');
+    assert.deepEqual(read.placements, [{ wineId: '100', rack: 'rack-a', column: 1, position: 2 }]);
+  });
+
+  test('treats a missing list as empty', () => {
+    assert.deepEqual(parseStorage('{}'), { racks: [], placements: [], fridges: [], fridgePlacements: [], bonds: [], bondPlacements: [], enPrimeur: [] });
+  });
+
+  test('refuses two bottles in one slot, naming the slot', () => {
+    const twice = storage([
+      { wineId: '100', rack: 'rack-a', column: 1, position: 2 },
+      { wineId: '200', rack: 'rack-a', column: 1, position: 2 },
+    ]);
+    assert.throws(() => parseStorage(json(twice)), /both in Wine rack, column 1, position 2/);
+  });
+
+  test('refuses a slot outside the rack', () => {
+    const outside = storage([{ wineId: '100', rack: 'rack-a', column: 4, position: 1 }]);
+    assert.throws(() => parseStorage(json(outside)), /column should be 1 to 3 in Wine rack/);
+  });
+
+  test('refuses a placement in a rack that does not exist', () => {
+    const lost = storage([{ wineId: '100', rack: 'rack-z', column: 1, position: 1 }]);
+    assert.throws(() => parseStorage(json(lost)), /rack that doesn't exist: "rack-z"/);
+  });
+
+  test('names the file when the JSON is broken', () => {
+    assert.throws(() => parseStorage('{'), /data\/storage\.json is not valid JSON/);
+  });
+});
+
+describe('saveRack', () => {
+  test('adds a new rack', () => {
+    const saved = saveRack(storage(), 'rack-b', { name: 'Garage', columns: 2, rows: 2, columnLabels: [] });
+    assert.deepEqual(saved.racks.map((r) => r.id), ['rack-a', 'rack-b']);
+  });
+
+  test('renames and relabels an existing rack in place', () => {
+    const saved = saveRack(storage(), 'rack-a', { ...rack, name: ' Cellar rack ', columnLabels: ['A', 'B'] });
+    assert.equal(saved.racks.length, 1);
+    assert.equal(saved.racks[0]!.name, 'Cellar rack');
+    assert.deepEqual(saved.racks[0]!.columnLabels, ['A', 'B']);
+  });
+
+  test("won't shrink past a bottle", () => {
+    const full = storage([{ wineId: '100', rack: 'rack-a', column: 3, position: 4 }]);
+    assert.throws(() => saveRack(full, 'rack-a', { ...rack, rows: 3 }), StorageError);
+    assert.throws(
+      () => saveRack(full, 'rack-a', { ...rack, columns: 2, columnLabels: ['France 1', ''] }),
+      /column 3, position 4/,
+    );
+  });
+
+  test('refuses a rack with no name, or a silly size', () => {
+    assert.throws(() => saveRack(storage(), 'rack-a', { ...rack, name: ' ' }), /needs a name/);
+    assert.throws(() => saveRack(storage(), 'rack-a', { ...rack, rows: 0 }), /rows should be/);
+    assert.throws(() => saveRack(storage(), 'rack-a', 'nonsense'), StorageError);
+  });
+});
+
+describe('describing a place', () => {
+  test('uses the column label, or its number when it has none', () => {
+    assert.equal(columnName(rack, 1), 'France 1');
+    assert.equal(columnName(rack, 2), 'Column 2');
+    assert.equal(
+      describePlacement(rack, { wineId: '1', rack: 'rack-a', column: 3, position: 4 }),
+      'Wine rack · Spain · pos 4',
+    );
+  });
+});
+
+describe('locationsByWine', () => {
+  test("lists each wine's bottles in column and position order", () => {
+    const byWine = locationsByWine(
+      storage([
+        { wineId: '100', rack: 'rack-a', column: 2, position: 1 },
+        { wineId: '100', rack: 'rack-a', column: 1, position: 3 },
+        { wineId: '200', rack: 'rack-a', column: 1, position: 1 },
+      ]),
+    );
+    assert.deepEqual(byWine.get('100')!.map((p) => p.text), ['Wine rack · France 1 · pos 3', 'Wine rack · Column 2 · pos 1']);
+    assert.equal(byWine.get('200')!.length, 1);
+  });
+
+  test('lists fridge bottles by shelf, after the racks', () => {
+    const both = { ...withFridge(2), placements: [{ wineId: '100', rack: 'rack-a', column: 1, position: 1 }] };
+    assert.deepEqual(locationsByWine(both).get('100')!.map((p) => p.text), [
+      'Wine rack · France 1 · pos 1',
+      'Left fridge · Shelf 2',
+    ]);
+  });
+});
+
+describe('fridges', () => {
+  test('reads shelves, zones and humidity', () => {
+    const read = parseStorage(json(withFridge(1, 2, 2)));
+    assert.deepEqual(read.fridges[0]!.zones, fridgeInput.zones);
+    assert.equal(read.fridges[0]!.humidity, 65);
+    assert.equal(read.fridgePlacements.length, 3);
+  });
+
+  test('refuses a shelf with more bottles than it holds', () => {
+    assert.throws(() => parseStorage(json(withFridge(1, 1, 1))), /Left fridge, Top holds 2, but 3 bottles are on it/);
+  });
+
+  test('refuses a shelf in a zone the fridge does not have', () => {
+    const input = { ...fridgeInput, shelves: [{ label: '', capacity: 2, zone: 'Middle' }] };
+    assert.throws(() => saveFridge(storage(), 'fridge-l', input), /zone that doesn't exist: "Middle"/);
+  });
+
+  test('refuses an unlikely temperature or humidity', () => {
+    const hot = { ...fridgeInput, zones: [{ name: 'Upper', temperature: 45 }, { name: 'Lower', temperature: 12 }] };
+    assert.throws(() => saveFridge(storage(), 'fridge-l', hot), /temperature should be in °C/);
+    assert.throws(() => saveFridge(storage(), 'fridge-l', { ...fridgeInput, humidity: 120 }), /humidity/);
+  });
+
+  test('allows no zones, and blank temperature and humidity', () => {
+    const plain = { name: 'Upstairs', shelves: [{ label: '', capacity: 6, zone: null }], zones: [], humidity: null };
+    const saved = saveFridge(storage(), 'fridge-u', plain);
+    assert.deepEqual(saved.fridges[0], { id: 'fridge-u', ...plain });
+  });
+
+  test("won't remove a shelf with bottles, or cut its capacity below them", () => {
+    const loaded = withFridge(2, 2, 2);
+    assert.throws(
+      () => saveFridge(loaded, 'fridge-l', { ...fridgeInput, shelves: [fridgeInput.shelves[0]] }),
+      /still has bottles on shelf 2/,
+    );
+    const cut = { ...fridgeInput, shelves: [fridgeInput.shelves[0], { label: '', capacity: 2, zone: 'Lower' }] };
+    assert.throws(() => saveFridge(loaded, 'fridge-l', cut), /Shelf 2 holds 2, but 3 bottles are on it/);
+  });
+
+  test('keeps rack and fridge ids apart', () => {
+    assert.throws(() => saveFridge(storage(), 'rack-a', fridgeInput), /"rack-a" is already a rack/);
+  });
+});
+
+describe('overPlaced', () => {
+  test('flags wines with more bottles placed than in stock', () => {
+    const placed = storage([
+      { wineId: '100', rack: 'rack-a', column: 1, position: 1 },
+      { wineId: '100', rack: 'rack-a', column: 1, position: 2 },
+      { wineId: '200', rack: 'rack-a', column: 1, position: 3 },
+    ]);
+    assert.deepEqual(overPlaced(placed, new Map([['100', 1], ['200', 3]])), [
+      { wineId: '100', placed: 2, held: 1 },
+    ]);
+  });
+});
+
+describe('moveInRack', () => {
+  const two = storage([
+    { wineId: '100', rack: 'rack-a', column: 1, position: 1 },
+    { wineId: '200', rack: 'rack-a', column: 2, position: 3 },
+  ]);
+  const where = (s: Storage, wineId: string) => {
+    const p = s.placements.find((x) => x.wineId === wineId)!;
+    return [p.column, p.position];
+  };
+
+  test('moves a bottle into an empty slot', () => {
+    const moved = moveInRack(two, 'rack-a', { from: { column: 1, position: 1 }, to: { column: 3, position: 4 } });
+    assert.deepEqual(where(moved, '100'), [3, 4]);
+    assert.deepEqual(where(moved, '200'), [2, 3]);
+  });
+
+  test('swaps with the bottle already in the destination', () => {
+    const moved = moveInRack(two, 'rack-a', { from: { column: 1, position: 1 }, to: { column: 2, position: 3 } });
+    assert.deepEqual(where(moved, '100'), [2, 3]);
+    assert.deepEqual(where(moved, '200'), [1, 1]);
+    // Still valid: no slot doubled up.
+    assert.doesNotThrow(() => parseStorage(JSON.stringify(moved)));
+  });
+
+  test('changes nothing when dropped back on its own slot', () => {
+    const same = moveInRack(two, 'rack-a', { from: { column: 1, position: 1 }, to: { column: 1, position: 1 } });
+    assert.equal(same, two);
+  });
+
+  test('refuses to move from an empty slot, or off the rack', () => {
+    assert.throws(
+      () => moveInRack(two, 'rack-a', { from: { column: 3, position: 1 }, to: { column: 1, position: 2 } }),
+      /Spain, pos 1 is empty/,
+    );
+    assert.throws(
+      () => moveInRack(two, 'rack-a', { from: { column: 1, position: 1 }, to: { column: 9, position: 1 } }),
+      /destination slot isn't in Wine rack/,
+    );
+    assert.throws(() => moveInRack(two, 'rack-z', { from: {}, to: {} }), /no rack "rack-z"/);
+    assert.throws(() => moveInRack(two, 'rack-a', 'nonsense'), StorageError);
+  });
+});
+
+describe('bond accounts', () => {
+  const withBond = (...wineIds: string[]): Storage => ({
+    ...storage(),
+    bonds: [{ id: 'bond-lw', name: 'L&W' }],
+    bondPlacements: wineIds.map((wineId) => ({ wineId, bond: 'bond-lw' })),
+  });
+
+  test('reads accounts and the bottles in them, with no limit on how many', () => {
+    const read = parseStorage(json(withBond(...Array.from({ length: 50 }, () => '100'))));
+    assert.equal(read.bonds[0]!.name, 'L&W');
+    assert.equal(read.bondPlacements.length, 50);
+  });
+
+  test('refuses a bottle in an account that does not exist', () => {
+    const lost = { ...withBond(), bondPlacements: [{ wineId: '100', bond: 'bond-zz' }] };
+    assert.throws(() => parseStorage(json(lost)), /bond account that doesn't exist: "bond-zz"/);
+  });
+
+  test('adds and renames an account', () => {
+    const added = saveBond(storage(), 'bond-bbr', { name: 'BBR' });
+    assert.deepEqual(added.bonds, [{ id: 'bond-bbr', name: 'BBR' }]);
+    const renamed = saveBond(added, 'bond-bbr', { name: 'Berry Bros' });
+    assert.deepEqual(renamed.bonds, [{ id: 'bond-bbr', name: 'Berry Bros' }]);
+    assert.throws(() => saveBond(storage(), 'bond-x', { name: '' }), /needs a name/);
+  });
+
+  test("can't reuse a rack's id", () => {
+    assert.throws(() => saveBond(storage(), 'rack-a', { name: 'L&W' }), /"rack-a" is already a rack/);
+  });
+
+  test('lists bond bottles after the racks and fridges', () => {
+    const both = { ...withBond('100'), placements: [{ wineId: '100', rack: 'rack-a', column: 1, position: 1 }] };
+    assert.deepEqual(locationsByWine(both).get('100')!.map((p) => p.text), [
+      'Wine rack · France 1 · pos 1',
+      'L&W · In bond',
+    ]);
+  });
+});
+
+describe('en primeur', () => {
+  const lw: Storage = {
+    ...storage(),
+    bonds: [{ id: 'bond-lw', name: 'L&W' }],
+    bondPlacements: [
+      { wineId: '100', bond: 'bond-lw' },
+      { wineId: '100', bond: 'bond-lw' },
+      { wineId: '200', bond: 'bond-lw' },
+    ],
+  };
+
+  test('marks a wine in an account, with its expected release', () => {
+    const marked = setEnPrimeur(lw, 'bond-lw', '100', { expected: ' Spring 2027 ' });
+    assert.deepEqual(marked.enPrimeur, [{ bond: 'bond-lw', wineId: '100', expected: 'Spring 2027' }]);
+    assert.equal(locationsByWine(marked).get('100')![0]!.text, 'L&W · En primeur');
+    assert.equal(locationsByWine(marked).get('200')![0]!.text, 'L&W · In bond');
+  });
+
+  test('updates the release in place, and a blank one means not known', () => {
+    const marked = setEnPrimeur(setEnPrimeur(lw, 'bond-lw', '200', {}), 'bond-lw', '100', { expected: '2027' });
+    const updated = setEnPrimeur(marked, 'bond-lw', '200', { expected: '  ' });
+    assert.deepEqual(updated.enPrimeur.map((e) => [e.wineId, e.expected]), [
+      ['200', null],
+      ['100', '2027'],
+    ]);
+  });
+
+  test('marking it arrived leaves the bottles in the account', () => {
+    const arrived = clearEnPrimeur(setEnPrimeur(lw, 'bond-lw', '100', {}), 'bond-lw', '100');
+    assert.deepEqual(arrived.enPrimeur, []);
+    assert.equal(arrived.bondPlacements.length, 3);
+  });
+
+  test('refuses a wine with no bottles in that account, or an unknown account', () => {
+    assert.throws(() => setEnPrimeur(lw, 'bond-lw', '999', {}), /iWine 999, which has no bottles in "bond-lw"/);
+    assert.throws(() => setEnPrimeur(lw, 'bond-zz', '100', {}), /no bond account "bond-zz"/);
+    assert.throws(() => setEnPrimeur(lw, 'bond-lw', '100', { expected: 'x'.repeat(41) }), /short note/);
+  });
+
+  test('the file refuses the same wine marked twice in one account', () => {
+    const entry = { bond: 'bond-lw', wineId: '100', expected: null };
+    assert.throws(() => parseStorage(json({ ...lw, enPrimeur: [entry, entry] })), /repeats a wine already marked/);
+  });
+});
+
+describe('in bond, or in the house', () => {
+  const mixed: Storage = {
+    ...storage([{ wineId: '200', rack: 'rack-a', column: 1, position: 1 }]),
+    bonds: [{ id: 'bond-lw', name: 'L&W' }],
+    bondPlacements: [
+      ...Array.from({ length: 6 }, () => ({ wineId: '100', bond: 'bond-lw' })),
+      { wineId: '200', bond: 'bond-lw' },
+      { wineId: '300', bond: 'bond-lw' },
+    ],
+    enPrimeur: [{ bond: 'bond-lw', wineId: '100', expected: null }],
+  };
+  // 100: all 6 in bond. 200: 1 in bond, 1 in the rack. 300: 1 in bond of 2 held, the other unplaced.
+  const held = new Map([['100', 6], ['200', 2], ['300', 2]]);
+
+  test('finds the wines with every bottle in bond', () => {
+    assert.deepEqual([...onlyInBond(mixed, held)], ['100']);
+  });
+
+  test('counts the bottles in bond, and those en primeur', () => {
+    assert.deepEqual(bondTotals(mixed), { bottles: 8, enPrimeur: 6 });
+  });
+});

@@ -162,6 +162,62 @@ quietly do nothing.
 The Ratings card averages each wine's tastings first, so a wine tasted several
 times counts once, both towards the threshold and in the average.
 
+### Racks and fridges
+
+CellarTracker doesn't know where bottles are, so the app keeps that in
+**`data/storage.json`**. Unlike the other JSON files, the app writes it: it's
+git-ignored, never baked into the image, and lives in the mounted `data/`
+folder, so it survives container updates. Back it up with the CSVs.
+
+- **Racks** have an id, a name, a size (columns by positions) and optional
+  column labels ("France 1"). Add or edit them on the Cellar page; saving
+  calls `PUT /api/storage/racks/:id`.
+- **Placements** are one per bottle: `{ "wineId": "<iWine>", "rack": "rack-a",
+  "column": 2, "position": 5 }`. Position 1 is the bottom of a column. No two
+  bottles share a slot, and a rack can't shrink past a bottle.
+- **Fridges** have shelves, numbered from the top. A shelf is a bin, not a row
+  of slots: it has a capacity (bottles as packed, since bottle shape decides
+  how many fit), an optional label, and optionally a temperature zone. A fridge
+  has up to 4 zones, each with an optional temperature in °C, and an optional
+  humidity %. Saving calls `PUT /api/storage/fridges/:id`.
+- **Fridge placements** are one per bottle too, but name only the shelf:
+  `{ "wineId": "<iWine>", "fridge": "fridge-left", "shelf": 2 }`. A shelf can't
+  hold more than its capacity, and a shelf with bottles on it can't be removed
+  or cut below them.
+- **Moving a bottle within a rack:** drag it to another slot, or click it and
+  then click where it should go (this works on a touch screen too; Esc or a
+  click outside the rack cancels). An empty slot takes the bottle; a filled one
+  swaps with it. Both call `POST /api/storage/racks/:id/move` with
+  `{ from, to }`, each `{ column, position }`. Moves between racks, and fridge
+  moves, aren't there yet.
+- **Bond accounts** (L&W, BBR, The Wine Society) have just a name: no shelves,
+  slots or capacity. A bottle in bond is `{ "wineId": "<iWine>", "bond":
+  "bond-lw" }`. The card draws rows of six, as wine is stored by the case: each
+  full case of one wine gets a named row of its own at the top, and odd bottles
+  follow, six to a row. Saving calls `PUT /api/storage/bonds/:id`.
+- **En primeur:** a wine in a bond account can be marked en primeur, listed as
+  `{ "bond": "bond-lw", "wineId": "<iWine>", "expected": "Spring 2027" }` in
+  `enPrimeur` (`expected` is free text, or null when not known). The card
+  shows these in their own section above the bottles held, one row per wine,
+  where the expected release can be added or changed. "Arrived" removes the
+  mark, leaving the bottles as ordinary ones in the account. The calls are
+  `PUT` (set or change the release) and `DELETE` (arrived) on
+  `/api/storage/bonds/:id/en-primeur/:wineId`.
+- **Show in bond**, under the Sync button, is off by default, so the page shows
+  what's in the house. Off, it hides the bond cards and the table rows for
+  wines with every bottle in bond. Wines partly in the house, or not placed
+  anywhere yet, stay. The label gives the bond total and how much is en
+  primeur, and the choice is remembered in the browser.
+- The "more placed than held" check counts bottles on order as well as in
+  stock, since en primeur wine sits in bond before it arrives.
+- Racks, fridges and bond accounts share one set of ids.
+- The Cellar page draws each rack as a grid and each fridge shelf by shelf,
+  coloured by style, and the table gains a **Location** column ("Wine rack ·
+  France 1 · pos 3" or "Left fridge · Showpieces", with "+2" when more bottles
+  of the wine are placed).
+- If a wine has more bottles placed than CellarTracker has in stock (one drunk,
+  but not yet taken off the rack here), the Cellar page says so.
+
 ## Running on the home server
 
 `compose.yaml` runs the standalone server (`src/server.ts`), which serves the

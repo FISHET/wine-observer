@@ -14,10 +14,19 @@
  *   GET  /api/scores         every tasting, one line each, from both apps
  *   POST /api/scores/sync    pull the same tables as /api/consumed/sync
  *   GET  /api/settings       the options in data/settings.json, defaults filled in
+ *   PUT  /api/storage/racks/:id    add or change a rack (name, size, column labels)
+ *   PUT  /api/storage/fridges/:id  add or change a fridge (shelves, zones, humidity)
+ *   PUT  /api/storage/bonds/:id    add or rename a bond account
+ *   PUT  /api/storage/bonds/:id/en-primeur/:wineId     mark a wine there en primeur,
+ *                                  with { expected: "Spring 2027" | null }
+ *   DELETE /api/storage/bonds/:id/en-primeur/:wineId  mark it arrived
+ *   POST /api/storage/racks/:id/move  move a bottle within a rack: { from, to }, each
+ *                                  { column, position }; an occupied destination swaps
+ *                                  All three write data/storage.json and return the new storage.
  *
  * Either sync takes ?force=1 to ignore the freshness limit.
  */
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { CellarTrackerError, type Credentials, type Table } from './cellartracker.ts';
@@ -51,6 +60,22 @@ import {
   type SyncOutcome,
   type Syncer,
 } from './sync.ts';
+import {
+  clearEnPrimeur,
+  EMPTY_STORAGE,
+  moveInRack,
+  overPlaced,
+  parseStorage,
+  saveBond,
+  saveFridge,
+  saveRack,
+  serialiseStorage,
+  setEnPrimeur,
+  STORAGE_FILE,
+  StorageError,
+  type Storage,
+  type StorageProblem,
+} from './storage.ts';
 import { parseCellar, totals, type CellarTotals, type Wine } from './wine.ts';
 
 /** What every page that shows synced data needs to explain its freshness. */
@@ -68,6 +93,10 @@ export type SyncedPage = {
 export type Cellar = SyncedPage & {
   wines: Wine[];
   totals: CellarTotals;
+  /** The racks and where each bottle sits in them, from data/storage.json. */
+  storage: Storage;
+  /** Wines with more bottles placed than in stock. */
+  storageProblems: StorageProblem[];
 };
 
 export type ConsumedData = SyncedPage & {
@@ -185,7 +214,43 @@ export function createApi(options: ApiOptions) {
       ...wine,
       ...groupRegion(wine, regions),
     }));
-    return { ...freshness(tables), wines, totals: totals(wines) };
+    const storage = await readStorage();
+    // On order counts too: en primeur wine sits in bond before it's in stock.
+    const held = new Map<string, number>();
+    for (const wine of wines) held.set(wine.id, (held.get(wine.id) ?? 0) + wine.inStock + wine.pending);
+    return {
+      ...freshness(tables),
+      wines,
+      totals: totals(wines),
+      storage,
+      storageProblems: overPlaced(storage, held),
+    };
+  }
+
+  /** The racks and placements; none until the first rack is saved. */
+  async function readStorage(): Promise<Storage> {
+    const json = await readOptional(STORAGE_FILE);
+    return json === null ? EMPTY_STORAGE : parseStorage(json);
+  }
+
+  /**
+   * Edits to storage run one at a time, so two quick saves can't each read
+   * the old file and lose the other's change.
+   */
+  let storageQueue: Promise<unknown> = Promise.resolve();
+
+  function editStorage(change: (storage: Storage) => Storage): Promise<Storage> {
+    const run = storageQueue.then(async () => {
+      const next = change(await readStorage());
+      await mkdir(dataDir, { recursive: true });
+      // Written beside it then renamed over it, so a crash never leaves half a file.
+      const path = join(dataDir, STORAGE_FILE);
+      await writeFile(`${path}.tmp`, serialiseStorage(next), 'utf8');
+      await rename(`${path}.tmp`, path);
+      return next;
+    });
+    storageQueue = run.catch(() => undefined);
+    return run;
   }
 
   /** A file in the folder, or null when it isn't there. */
@@ -292,6 +357,31 @@ export function createApi(options: ApiOptions) {
     const route = `${req.method} ${url.pathname}`;
 
     const handle = async () => {
+      const ep = /^(PUT|DELETE) \/api\/storage\/bonds\/([\w-]{1,64})\/en-primeur\/(\w{1,32})$/.exec(route);
+      if (ep) {
+        const [, method, bondId, wineId] = ep as unknown as [string, string, string, string];
+        if (method === 'DELETE') {
+          return send(res, 200, await editStorage((storage) => clearEnPrimeur(storage, bondId, wineId)));
+        }
+        const input = await readJson(req);
+        return send(res, 200, await editStorage((storage) => setEnPrimeur(storage, bondId, wineId, input)));
+      }
+
+      const move = /^POST \/api\/storage\/racks\/([\w-]{1,64})\/move$/.exec(route);
+      if (move) {
+        const rackId = move[1]!;
+        const input = await readJson(req);
+        return send(res, 200, await editStorage((storage) => moveInRack(storage, rackId, input)));
+      }
+
+      const unit = /^PUT \/api\/storage\/(racks|fridges|bonds)\/([\w-]{1,64})$/.exec(route);
+      if (unit) {
+        const save = unit[1] === 'racks' ? saveRack : unit[1] === 'fridges' ? saveFridge : saveBond;
+        const id = unit[2]!;
+        const input = await readJson(req);
+        return send(res, 200, await editStorage((storage) => save(storage, id, input)));
+      }
+
       switch (route) {
         case 'GET /api/cellar':
           return send(res, 200, await readCellar());
@@ -334,11 +424,12 @@ export function createApi(options: ApiOptions) {
       // A hand-edited data file that won't parse is the third: its message
       // names the file and what's wrong with it.
       const expected =
+        error instanceof StorageError ||
         error instanceof MissingCredentialsError ||
         error instanceof CellarTrackerError ||
         error instanceof DataFileError;
       const status =
-        error instanceof MissingCredentialsError ? 400 : error instanceof DataFileError ? 500 : expected ? 502 : 500;
+        error instanceof MissingCredentialsError || error instanceof StorageError ? 400 : error instanceof DataFileError ? 500 : expected ? 502 : 500;
 
       if (!expected) console.error(error);
 
@@ -347,6 +438,25 @@ export function createApi(options: ApiOptions) {
       });
     });
   };
+}
+
+/** Enough for any rack's settings; a body bigger than this is a mistake. */
+const MAX_BODY = 64 * 1024;
+
+/** A request's JSON body. Bad JSON, or too much of it, is a StorageError (400). */
+async function readJson(req: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > MAX_BODY) throw new StorageError('That request is too large.');
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new StorageError('The request body should be JSON.');
+  }
 }
 
 function send(res: ServerResponse, status: number, body: unknown): void {

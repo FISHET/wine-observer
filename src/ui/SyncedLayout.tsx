@@ -34,6 +34,8 @@ type Props<Page extends SyncedPage> = {
   state: SyncedState<Page>;
   /** Shown before the first sync. */
   empty: ReactNode;
+  /** Page-wide options, under the sync button: "Show in bond". */
+  options?: ReactNode;
   children: ReactNode;
 };
 
@@ -47,6 +49,7 @@ export function SyncedLayout<Page extends SyncedPage>({
   tables,
   state,
   empty,
+  options,
   children,
 }: Props<Page>) {
   const { page, phase, error, syncing, outcome, syncs, sync } = state;
@@ -75,19 +78,22 @@ export function SyncedLayout<Page extends SyncedPage>({
           </p>
         </div>
 
-        <div className="sync">
-          <span className="synced-at">
-            {syncedAt ? `Last synced ${timeAgo(syncedAt)}` : 'Never synced'}
-            {nightly && (
-              <>
-                <br />
-                Syncs automatically at {nightly.at}
-              </>
-            )}
-          </span>
-          <button type="button" onClick={() => sync()} disabled={syncing || phase === 'loading'}>
-            {syncing ? 'Syncing…' : 'Sync'}
-          </button>
+        <div className="header-side">
+          <div className="sync">
+            <span className="synced-at">
+              {syncedAt ? `Last synced ${timeAgo(syncedAt)}` : 'Never synced'}
+              {nightly && (
+                <>
+                  <br />
+                  Syncs automatically at {nightly.at}
+                </>
+              )}
+            </span>
+            <button type="button" onClick={() => sync()} disabled={syncing || phase === 'loading'}>
+              {syncing ? 'Syncing…' : 'Sync'}
+            </button>
+          </div>
+          {options && <div className="page-options">{options}</div>}
         </div>
       </header>
 
