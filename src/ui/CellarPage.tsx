@@ -97,7 +97,12 @@ export function CellarPage() {
       state={state}
       summary={
         counts && counts.wines > 0
-          ? `${counts.wines} wines · ${counts.bottles} bottles in stock · ${counts.pending} pending`
+          ? [
+              `${counts.bottles} bottles in stock`,
+              `${counts.wines} distinct wines`,
+              // From the bond cards, en primeur included; most of it is also in the stock count.
+              ...(bond && bond.bottles > 0 ? [`${bond.bottles} in bond`] : []),
+            ].join(' · ')
           : null
       }
       empty={
