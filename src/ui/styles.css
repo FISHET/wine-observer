@@ -648,10 +648,40 @@ a {
 }
 
 .site-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
   padding: 1.5rem;
   background: var(--wine);
   color: #f7ecee;
   font-size: 13px;
+}
+
+/* Back to the top: a quiet circle in the footer's own colours. */
+.back-to-top {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 1px solid rgb(247 236 238 / 0.6);
+  border-radius: 50%;
+  background: none;
+  color: #f7ecee;
+  font: inherit;
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+
+.back-to-top:hover {
+  background: rgb(247 236 238 / 0.12);
+  border-color: #f7ecee;
+}
+
+.back-to-top:focus-visible {
+  outline: 2px solid #f7ecee;
+  outline-offset: 2px;
 }
 
 .site-footer-name {
