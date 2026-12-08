@@ -11,8 +11,10 @@ import {
   type Fridge,
   type FridgeInput,
   type FridgePlacement,
+  type Place,
 } from '../storage.ts';
 import type { Wine } from '../wine.ts';
+import { useMoving } from './moving.tsx';
 import { describeWine, slotColour, StyleLegend } from './storageDisplay.tsx';
 
 export type SaveFridge = (id: string, input: FridgeInput) => Promise<void>;
@@ -21,6 +23,9 @@ export type SaveFridge = (id: string, input: FridgeInput) => Promise<void>;
  * One fridge, shelf by shelf from the top. A shelf is a bin rather than a row
  * of slots, so its bottles are drawn side by side, grouped by style, and then
  * its free space; hovering a bottle names it.
+ *
+ * Bottles move to and from shelves like rack slots (see moving.tsx): onto a
+ * free space, or anywhere on the shelf, if it has room; onto a bottle to swap.
  */
 export function FridgeCard({
   fridge,
@@ -34,6 +39,7 @@ export function FridgeCard({
   onSave: SaveFridge;
 }) {
   const [editing, setEditing] = useState(false);
+  const moving = useMoving();
   const capacity = fridge.shelves.reduce((sum, s) => sum + s.capacity, 0);
   const zones = new Map(fridge.zones.map((z) => [z.name, z]));
 
@@ -76,8 +82,16 @@ export function FridgeCard({
             // Grouped by colour, so a shelf reads as reds, then fizz, and so on.
             .sort((a, b) => slotColour(a.wine).localeCompare(slotColour(b.wine)));
           const zone = shelf.zone === null ? null : zones.get(shelf.zone);
+          const shelfPlace: Place = { kind: 'fridge', fridge: fridge.id, shelf: number };
+          const shelfKey = `fridge|${fridge.id}|${number}`;
+          const from = `${fridge.name} · ${shelfName(fridge, number)}`;
           return (
-            <li key={number} className="shelf">
+            <li
+              key={number}
+              data-move-target
+              className="shelf"
+              {...moving.dropOn(shelfPlace, shelfKey)}
+            >
               <div className="shelf-name">
                 {shelfName(fridge, number)}
                 {zone && (
@@ -88,17 +102,56 @@ export function FridgeCard({
                 )}
               </div>
               <div className="shelf-bottles">
-                {bottles.map(({ placement, wine }, j) => (
-                  <span
-                    key={j}
-                    className={`slot filled${wine ? '' : ' unknown'}`}
-                    style={{ background: slotColour(wine) }}
-                    title={wine ? describeWine(wine) : `Not in stock (iWine ${placement.wineId})`}
-                  />
-                ))}
-                {Array.from({ length: Math.max(0, shelf.capacity - bottles.length) }, (_, j) => (
-                  <span key={`free-${j}`} className="slot" title="Free" />
-                ))}
+                {bottles.map(({ placement, wine }, j) => {
+                  // This bottle in particular: the one to move, or the one to swap with.
+                  const place: Place = { ...shelfPlace, wineId: placement.wineId };
+                  const key = `${shelfKey}|${j}`;
+                  const name = wine ? describeWine(wine) : `iWine ${placement.wineId}`;
+                  const isPicked = moving.picked?.key === key;
+                  const classes = [
+                    'slot filled',
+                    !wine && 'unknown',
+                    isPicked && 'picked',
+                    moving.over === key && 'drop-target',
+                    moving.picked && !isPicked && 'can-drop',
+                  ].filter(Boolean);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      data-move-target
+                      className={classes.join(' ')}
+                      style={{ background: slotColour(wine) }}
+                      title={wine ? describeWine(wine) : `Not in stock (iWine ${placement.wineId})`}
+                      aria-label={`${from}, ${name}`}
+                      aria-pressed={isPicked}
+                      disabled={moving.busy}
+                      onClick={() => moving.click({ place, key, filled: true, name, from })}
+                      {...moving.dragFrom({ place, key, name, from })}
+                      {...moving.dropOn(place, key)}
+                    />
+                  );
+                })}
+                {Array.from({ length: Math.max(0, shelf.capacity - bottles.length) }, (_, j) => {
+                  const key = `${shelfKey}|free-${j}`;
+                  // Ringed like a rack slot when a dragged bottle is over it, or over the
+                  // shelf row itself, where the first free space is where it would land.
+                  const target = moving.over === key || (j === 0 && moving.over === shelfKey);
+                  const classes = ['slot', moving.picked && 'can-drop', target && 'drop-target'].filter(Boolean);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      data-move-target
+                      className={classes.join(' ')}
+                      title="Free"
+                      aria-label={`${from}, free space`}
+                      disabled={moving.busy}
+                      onClick={() => moving.click({ place: shelfPlace, key, filled: false, name: '', from })}
+                      {...moving.dropOn(shelfPlace, key)}
+                    />
+                  );
+                })}
               </div>
               <span className="shelf-count">
                 {bottles.length}/{shelf.capacity}

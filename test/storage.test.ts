@@ -9,6 +9,7 @@ import {
   locationsByWine,
   bondTotals,
   clearEnPrimeur,
+  moveBottle,
   moveInRack,
   onlyInBond,
   saveBond,
@@ -245,11 +246,11 @@ describe('moveInRack', () => {
   test('refuses to move from an empty slot, or off the rack', () => {
     assert.throws(
       () => moveInRack(two, 'rack-a', { from: { column: 3, position: 1 }, to: { column: 1, position: 2 } }),
-      /Spain, pos 1 is empty/,
+      /no bottle to move at Wine rack · Spain · pos 1/,
     );
     assert.throws(
       () => moveInRack(two, 'rack-a', { from: { column: 1, position: 1 }, to: { column: 9, position: 1 } }),
-      /destination slot isn't in Wine rack/,
+      /slot it's moving to isn't in Wine rack/,
     );
     assert.throws(() => moveInRack(two, 'rack-z', { from: {}, to: {} }), /no rack "rack-z"/);
     assert.throws(() => moveInRack(two, 'rack-a', 'nonsense'), StorageError);
@@ -360,5 +361,68 @@ describe('in bond, or in the house', () => {
 
   test('counts the bottles in bond, and those en primeur', () => {
     assert.deepEqual(bondTotals(mixed), { bottles: 8, enPrimeur: 6 });
+  });
+});
+
+describe('moveBottle', () => {
+  // Rack A has 100 at France 1 pos 1; the fridge's Top shelf (2 spaces) holds 200; shelf 2 (3) holds 300.
+  const start = (): Storage => ({
+    ...withFridge(),
+    placements: [{ wineId: '100', rack: 'rack-a', column: 1, position: 1 }],
+    fridgePlacements: [
+      { wineId: '200', fridge: 'fridge-l', shelf: 1 },
+      { wineId: '300', fridge: 'fridge-l', shelf: 2 },
+    ],
+  });
+  const rackSlot = (column: number, position: number) => ({ kind: 'rack', rack: 'rack-a', column, position });
+  const shelf = (n: number, wineId?: string) => ({ kind: 'fridge', fridge: 'fridge-l', shelf: n, ...(wineId ? { wineId } : {}) });
+  const where = (s: Storage) =>
+    Object.fromEntries(
+      [...locationsByWine(s)].map(([wineId, list]) => [wineId, list.map((l) => l.text).join(', ')]),
+    );
+
+  test('moves a rack bottle into a fridge with room', () => {
+    const moved = moveBottle(start(), { from: rackSlot(1, 1), to: shelf(1) });
+    assert.equal(where(moved)['100'], 'Left fridge · Top');
+    assert.equal(moved.placements.length, 0);
+  });
+
+  test('moves a fridge bottle into an empty rack slot', () => {
+    const moved = moveBottle(start(), { from: shelf(2, '300'), to: rackSlot(2, 4) });
+    assert.equal(where(moved)['300'], 'Wine rack · Column 2 · pos 4');
+  });
+
+  test('swaps a rack bottle with one picked out on a shelf', () => {
+    const moved = moveBottle(start(), { from: rackSlot(1, 1), to: shelf(1, '200') });
+    assert.equal(where(moved)['100'], 'Left fridge · Top');
+    assert.equal(where(moved)['200'], 'Wine rack · France 1 · pos 1');
+  });
+
+  test('swaps a fridge bottle into a filled rack slot', () => {
+    const moved = moveBottle(start(), { from: shelf(2, '300'), to: rackSlot(1, 1) });
+    assert.equal(where(moved)['300'], 'Wine rack · France 1 · pos 1');
+    assert.equal(where(moved)['100'], 'Left fridge · Shelf 2');
+  });
+
+  test('moves between shelves of a fridge', () => {
+    const moved = moveBottle(start(), { from: shelf(1, '200'), to: shelf(2) });
+    assert.equal(where(moved)['200'], 'Left fridge · Shelf 2');
+  });
+
+  test('refuses a full shelf, suggesting a swap', () => {
+    const full = moveBottle(start(), { from: rackSlot(1, 1), to: shelf(1) }); // Top now holds 2 of 2
+    const again = { ...full, placements: [{ wineId: '400', rack: 'rack-a', column: 3, position: 1 }] };
+    assert.throws(() => moveBottle(again, { from: rackSlot(3, 1), to: shelf(1) }), /Left fridge · Top is full\. Drop the bottle onto one/);
+  });
+
+  test('changes nothing when dropped on its own shelf', () => {
+    const s = start();
+    assert.equal(moveBottle(s, { from: shelf(1, '200'), to: shelf(1) }), s);
+  });
+
+  test('refuses bond, an empty start, or a bottle no longer on the shelf', () => {
+    assert.throws(() => moveBottle(start(), { from: rackSlot(1, 1), to: { kind: 'bond', bond: 'x' } }), /only move to a rack or a fridge/);
+    assert.throws(() => moveBottle(start(), { from: rackSlot(2, 2), to: shelf(1) }), /no bottle to move/);
+    assert.throws(() => moveBottle(start(), { from: rackSlot(1, 1), to: shelf(1, '999') }), /isn't on Left fridge · Top any more/);
   });
 });

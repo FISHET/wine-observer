@@ -184,12 +184,20 @@ folder, so it survives container updates. Back it up with the CSVs.
   `{ "wineId": "<iWine>", "fridge": "fridge-left", "shelf": 2 }`. A shelf can't
   hold more than its capacity, and a shelf with bottles on it can't be removed
   or cut below them.
-- **Moving a bottle within a rack:** drag it to another slot, or click it and
-  then click where it should go (this works on a touch screen too; Esc or a
-  click outside the rack cancels). An empty slot takes the bottle; a filled one
-  swaps with it. Both call `POST /api/storage/racks/:id/move` with
-  `{ from, to }`, each `{ column, position }`. Moves between racks, and fridge
-  moves, aren't there yet.
+- **Moving a bottle** between rack slots and fridge shelves, on one card or
+  across cards: drag it, or click it and then click where it should go (this
+  works on a touch screen too; Esc, or a click anywhere else, cancels). An empty
+  rack slot takes the bottle, and a filled one swaps. On a fridge, a free space,
+  or anywhere on the shelf, takes it if the shelf has room; dropping onto a
+  bottle there swaps the two. Both call `POST /api/storage/move` with
+  `{ from, to }`, each a place: `{ "kind": "rack", "rack", "column", "position" }`
+  or `{ "kind": "fridge", "fridge", "shelf", "wineId"? }`, where `wineId` picks
+  out one bottle on the shelf. Bond takes no part: wine doesn't move in or out
+  of bond this way. (`POST /api/storage/racks/:id/move` still works for moves
+  within one rack.)
+- Every change to storage is checked as a whole before it's written, with the
+  same rules as when the file is read, so no edit can save a doubled-up slot or
+  an over-full shelf.
 - **Bond accounts** (L&W, BBR, The Wine Society) have just a name: no shelves,
   slots or capacity. A bottle in bond is `{ "wineId": "<iWine>", "bond":
   "bond-lw" }`. The card draws rows of six, as wine is stored by the case: each

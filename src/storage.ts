@@ -426,40 +426,133 @@ export function saveRack(storage: Storage, id: string, input: unknown): Storage 
 export type Slot = { column: number; position: number };
 
 /**
- * Moves the bottle in one slot of a rack to another slot of the same rack.
- * An empty destination just takes the bottle; a filled one swaps with it.
- * Moving a bottle onto its own slot changes nothing.
+ * Somewhere a bottle can be moved from or to: a rack slot, or a fridge
+ * shelf. On a shelf, `wineId` picks out one bottle: the one being moved, or
+ * the one to swap with. Without it, a destination shelf means its free space.
+ * Bond isn't a place a bottle can be moved to or from here.
+ */
+export type Place =
+  | { kind: 'rack'; rack: string; column: number; position: number }
+  | { kind: 'fridge'; fridge: string; shelf: number; wineId?: string };
+
+/** "Wine rack · France 1 · pos 3", or "Left fridge · Fizz". */
+export function describePlace(storage: Storage, place: Place): string {
+  if (place.kind === 'rack') {
+    const rack = storage.racks.find((r) => r.id === place.rack);
+    return rack ? describePlacement(rack, { wineId: '', ...place }) : place.rack;
+  }
+  const fridge = storage.fridges.find((f) => f.id === place.fridge);
+  return fridge ? `${fridge.name} · ${shelfName(fridge, place.shelf)}` : place.fridge;
+}
+
+function checkPlace(storage: Storage, value: unknown, which: string): Place {
+  if (!isObject(value)) failWith(`Say where the bottle is moving ${which}.`);
+  if (value['kind'] === 'rack') {
+    const rack = storage.racks.find((r) => r.id === value['rack']);
+    if (!rack) failWith(`There's no rack "${String(value['rack'])}".`);
+    const { column, position } = value;
+    if (!isWhole(column, 1, rack.columns) || !isWhole(position, 1, rack.rows)) {
+      failWith(`The slot it's moving ${which} isn't in ${rack.name}.`);
+    }
+    return { kind: 'rack', rack: rack.id, column, position };
+  }
+  if (value['kind'] === 'fridge') {
+    const fridge = storage.fridges.find((f) => f.id === value['fridge']);
+    if (!fridge) failWith(`There's no fridge "${String(value['fridge'])}".`);
+    const { shelf, wineId } = value;
+    if (!isWhole(shelf, 1, fridge.shelves.length)) failWith(`The shelf it's moving ${which} isn't in ${fridge.name}.`);
+    if (wineId !== undefined && typeof wineId !== 'string') failWith('wineId should be an iWine.');
+    return { kind: 'fridge', fridge: fridge.id, shelf, ...(wineId === undefined ? {} : { wineId }) };
+  }
+  failWith(`Bottles can only move ${which} a rack or a fridge.`);
+}
+
+/**
+ * Moves one bottle between rack slots and fridge shelves, within a rack or
+ * fridge or between them. A destination with a bottle in it (a filled slot,
+ * or a bottle picked out on a shelf) swaps the two; an empty slot, or a
+ * shelf's free space, just takes the bottle, if the shelf has room. Moving a
+ * bottle onto its own place changes nothing.
+ */
+export function moveBottle(storage: Storage, move: unknown): Storage {
+  if (!isObject(move)) failWith('Send the move as { from, to }.');
+  const from = checkPlace(storage, move['from'], 'from');
+  const to = checkPlace(storage, move['to'], 'to');
+
+  const placements = [...storage.placements];
+  const fridgePlacements = [...storage.fridgePlacements];
+
+  /** Index of the bottle at a place, in its list; -1 for an empty slot or a shelf's free space. */
+  const find = (place: Place): number =>
+    place.kind === 'rack'
+      ? placements.findIndex((p) => p.rack === place.rack && p.column === place.column && p.position === place.position)
+      : place.wineId === undefined
+        ? -1
+        : fridgePlacements.findIndex(
+            (p) => p.fridge === place.fridge && p.shelf === place.shelf && p.wineId === place.wineId,
+          );
+
+  const source = find(from);
+  if (source === -1) failWith(`There's no bottle to move at ${describePlace(storage, from)}.`);
+  const target = find(to);
+  if (to.kind === 'fridge' && to.wineId !== undefined && target === -1) {
+    failWith(`That bottle isn't on ${describePlace(storage, to)} any more.`);
+  }
+
+  const sameShelf = from.kind === 'fridge' && to.kind === 'fridge' && from.fridge === to.fridge && from.shelf === to.shelf;
+  const sameSlot = from.kind === 'rack' && to.kind === 'rack' && source === target;
+  if (sameShelf || sameSlot) return storage;
+
+  const movingWine = (from.kind === 'rack' ? placements : fridgePlacements)[source]!.wineId;
+  const displacedWine = target === -1 ? null : (to.kind === 'rack' ? placements : fridgePlacements)[target]!.wineId;
+
+  if (to.kind === 'fridge' && displacedWine === null) {
+    const fridge = storage.fridges.find((f) => f.id === to.fridge)!;
+    const load = fridgePlacements.filter((p) => p.fridge === to.fridge && p.shelf === to.shelf).length;
+    if (load >= fridge.shelves[to.shelf - 1]!.capacity) {
+      failWith(`${describePlace(storage, to)} is full. Drop the bottle onto one already there to swap them.`);
+    }
+  }
+
+  /** Puts `wineId` at `place`: into the entry at `index` of its list, or as a new entry. */
+  const set = (place: Place, wineId: string, index?: number) => {
+    if (place.kind === 'rack') {
+      const entry = { wineId, rack: place.rack, column: place.column, position: place.position };
+      if (index === undefined) placements.push(entry);
+      else placements[index] = entry;
+    } else {
+      const entry = { wineId, fridge: place.fridge, shelf: place.shelf };
+      if (index === undefined) fridgePlacements.push(entry);
+      else fridgePlacements[index] = entry;
+    }
+  };
+
+  if (displacedWine !== null) {
+    // A swap: each bottle takes the other's entry, so both lists keep their length.
+    set(to, movingWine, target);
+    set(from, displacedWine, source);
+  } else {
+    // A move: out of the source's list, onto the end of the destination's.
+    (from.kind === 'rack' ? placements : fridgePlacements).splice(source, 1);
+    set(to, movingWine);
+  }
+
+  return { ...storage, placements, fridgePlacements };
+}
+
+/**
+ * Moves the bottle in one slot of a rack to another slot of the same rack:
+ * moveBottle, for the rack-only endpoint and its callers.
  */
 export function moveInRack(storage: Storage, rackId: string, move: unknown): Storage {
-  const rack = storage.racks.find((r) => r.id === rackId);
-  if (!rack) failWith(`There's no rack "${rackId}".`);
+  if (!storage.racks.some((r) => r.id === rackId)) failWith(`There's no rack "${rackId}".`);
   if (!isObject(move) || !isObject(move['from']) || !isObject(move['to'])) {
     failWith('Send the move as { from: { column, position }, to: { column, position } }.');
   }
-  const slot = (value: Record<string, unknown>, which: string): Slot => {
-    const { column, position } = value;
-    if (!isWhole(column, 1, rack.columns) || !isWhole(position, 1, rack.rows)) {
-      failWith(`The ${which} slot isn't in ${rack.name}.`);
-    }
-    return { column, position };
-  };
-  const from = slot(move['from'] as Record<string, unknown>, 'starting');
-  const to = slot(move['to'] as Record<string, unknown>, 'destination');
-
-  const at = (s: Slot) => (p: Placement) => p.rack === rackId && p.column === s.column && p.position === s.position;
-  const moving = storage.placements.find(at(from));
-  if (!moving) failWith(`${columnName(rack, from.column)}, pos ${from.position} is empty: there's nothing to move.`);
-  if (from.column === to.column && from.position === to.position) return storage;
-  const displaced = storage.placements.find(at(to));
-
-  return {
-    ...storage,
-    placements: storage.placements.map((p) => {
-      if (p === moving) return { ...p, ...to };
-      if (p === displaced) return { ...p, ...from };
-      return p;
-    }),
-  };
+  return moveBottle(storage, {
+    from: { kind: 'rack', rack: rackId, ...(move['from'] as object) },
+    to: { kind: 'rack', rack: rackId, ...(move['to'] as object) },
+  });
 }
 
 export type FridgeInput = Pick<Fridge, 'name' | 'shelves' | 'zones' | 'humidity'>;

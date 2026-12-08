@@ -4,12 +4,13 @@ import type { Cellar } from '../api.ts';
 import { columns } from '../columns.ts';
 import { locationColumn } from '../locationColumn.ts';
 import { CELLAR_TABLES } from '../pageTables.ts';
-import { bondTotals, onlyInBond, type FridgeInput, type RackInput, type Slot, type Storage } from '../storage.ts';
+import { bondTotals, onlyInBond, type FridgeInput, type Place, type RackInput, type Storage } from '../storage.ts';
 import type { Wine } from '../wine.ts';
 import { BondCard, BondEditor } from './BondCard.tsx';
 import { CollectionCard } from './CollectionCard.tsx';
 import { DataTable } from './DataTable.tsx';
 import { FridgeCard, FridgeEditor } from './FridgeCard.tsx';
+import { MovingProvider, MovingStatus } from './moving.tsx';
 import { Notice } from './Notice.tsx';
 import { RackCard, RackEditor } from './RackCard.tsx';
 import { SyncedLayout } from './SyncedLayout.tsx';
@@ -58,8 +59,7 @@ export function CellarPage() {
     const path = `bonds/${encodeURIComponent(bondId)}/en-primeur/${encodeURIComponent(wineId)}`;
     setSaved(await (change === 'arrived' ? sendStorage('DELETE', path) : sendStorage('PUT', path, change)));
   };
-  const moveInRack = async (rackId: string, from: Slot, to: Slot) =>
-    setSaved(await sendStorage('POST', `racks/${encodeURIComponent(rackId)}/move`, { from, to }));
+  const moveBottle = async (from: Place, to: Place) => setSaved(await sendStorage('POST', 'move', { from, to }));
   const newId = (kind: string) => `${kind}-${Date.now().toString(36)}`;
 
   const wines = useMemo(() => new Map<string, Wine>(cellar?.wines.map((w) => [w.id, w]) ?? []), [cellar]);
@@ -80,7 +80,6 @@ export function CellarPage() {
         placements={storage.placements.filter((p) => p.rack === rack.id)}
         wines={wines}
         onSave={saveRack}
-        onMove={moveInRack}
       />
     )) ?? [];
 
@@ -141,99 +140,102 @@ export function CellarPage() {
       )}
 
       {storage && (
-        <div className="racks">
-          {/* Racks, then fridges, then bond accounts, each on rows of their own, side by side where they fit. */}
-          {/*
-            Collection always comes first. Beside a single rack it shares the row where there's
-            room, and wraps to sit alone above it where there isn't; with several racks it has
-            the first row to itself and the racks follow on their own.
-          */}
-          {storage.racks.length > 1 ? (
-            <>
-              {collection && <div className="storage-row">{collection}</div>}
-              <div className="storage-row">{rackCards}</div>
-            </>
-          ) : (
-            (collection || rackCards.length > 0) && (
+        <MovingProvider onMove={moveBottle}>
+          <div className="racks">
+            <MovingStatus />
+            {/* Racks, then fridges, then bond accounts, each on rows of their own, side by side where they fit. */}
+            {/*
+              Collection always comes first. Beside a single rack it shares the row where there's
+              room, and wraps to sit alone above it where there isn't; with several racks it has
+              the first row to itself and the racks follow on their own.
+            */}
+            {storage.racks.length > 1 ? (
+              <>
+                {collection && <div className="storage-row">{collection}</div>}
+                <div className="storage-row">{rackCards}</div>
+              </>
+            ) : (
+              (collection || rackCards.length > 0) && (
+                <div className="storage-row">
+                  {collection}
+                  {rackCards}
+                </div>
+              )
+            )}
+            {storage.fridges.length > 0 && (
               <div className="storage-row">
-                {collection}
-                {rackCards}
+                {storage.fridges.map((fridge) => (
+                  <FridgeCard
+                    key={fridge.id}
+                    fridge={fridge}
+                    placements={storage.fridgePlacements.filter((p) => p.fridge === fridge.id)}
+                    wines={wines}
+                    onSave={saveFridge}
+                  />
+                ))}
               </div>
-            )
-          )}
-          {storage.fridges.length > 0 && (
-            <div className="storage-row">
-              {storage.fridges.map((fridge) => (
-                <FridgeCard
-                  key={fridge.id}
-                  fridge={fridge}
-                  placements={storage.fridgePlacements.filter((p) => p.fridge === fridge.id)}
-                  wines={wines}
-                  onSave={saveFridge}
-                />
-              ))}
-            </div>
-          )}
-          {showBond && storage.bonds.length > 0 && (
-            <div className="storage-row">
-              {storage.bonds.map((bond) => (
-                <BondCard
-                  key={bond.id}
-                  bond={bond}
-                  placements={storage.bondPlacements.filter((p) => p.bond === bond.id)}
-                  enPrimeur={storage.enPrimeur.filter((e) => e.bond === bond.id)}
-                  wines={wines}
-                  onSave={saveBond}
-                  onEnPrimeur={saveEnPrimeur}
-                />
-              ))}
-            </div>
-          )}
-          {adding ? (
-            <section className="rack-card">
-              <div className="rack-head">
-                <h2 className="card-title">New {adding}</h2>
-                <button type="button" className="link" onClick={() => setAdding(null)}>
-                  Cancel
+            )}
+            {showBond && storage.bonds.length > 0 && (
+              <div className="storage-row">
+                {storage.bonds.map((bond) => (
+                  <BondCard
+                    key={bond.id}
+                    bond={bond}
+                    placements={storage.bondPlacements.filter((p) => p.bond === bond.id)}
+                    enPrimeur={storage.enPrimeur.filter((e) => e.bond === bond.id)}
+                    wines={wines}
+                    onSave={saveBond}
+                    onEnPrimeur={saveEnPrimeur}
+                  />
+                ))}
+              </div>
+            )}
+            {adding ? (
+              <section className="rack-card">
+                <div className="rack-head">
+                  <h2 className="card-title">New {adding}</h2>
+                  <button type="button" className="link" onClick={() => setAdding(null)}>
+                    Cancel
+                  </button>
+                </div>
+                {adding === 'rack' ? (
+                  <RackEditor
+                    onSave={async (input) => {
+                      await saveRack(newId('rack'), input);
+                      setAdding(null);
+                    }}
+                  />
+                ) : adding === 'fridge' ? (
+                  <FridgeEditor
+                    onSave={async (input) => {
+                      await saveFridge(newId('fridge'), input);
+                      setAdding(null);
+                    }}
+                  />
+                ) : (
+                  <BondEditor
+                    onSave={async (input) => {
+                      await saveBond(newId('bond'), input);
+                      setAdding(null);
+                    }}
+                  />
+                )}
+              </section>
+            ) : (
+              <div className="add-storage">
+                <button type="button" className="add-rack" onClick={() => setAdding('rack')}>
+                  + Add a rack
+                </button>
+                <button type="button" className="add-rack" onClick={() => setAdding('fridge')}>
+                  + Add a fridge
+                </button>
+                <button type="button" className="add-rack" onClick={() => setAdding('bond account')}>
+                  + Add a bond account
                 </button>
               </div>
-              {adding === 'rack' ? (
-                <RackEditor
-                  onSave={async (input) => {
-                    await saveRack(newId('rack'), input);
-                    setAdding(null);
-                  }}
-                />
-              ) : adding === 'fridge' ? (
-                <FridgeEditor
-                  onSave={async (input) => {
-                    await saveFridge(newId('fridge'), input);
-                    setAdding(null);
-                  }}
-                />
-              ) : (
-                <BondEditor
-                  onSave={async (input) => {
-                    await saveBond(newId('bond'), input);
-                    setAdding(null);
-                  }}
-                />
-              )}
-            </section>
-          ) : (
-            <div className="add-storage">
-              <button type="button" className="add-rack" onClick={() => setAdding('rack')}>
-                + Add a rack
-              </button>
-              <button type="button" className="add-rack" onClick={() => setAdding('fridge')}>
-                + Add a fridge
-              </button>
-              <button type="button" className="add-rack" onClick={() => setAdding('bond account')}>
-                + Add a bond account
-              </button>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        </MovingProvider>
       )}
 
       {cellar && cellar.wines.length > 0 && (
