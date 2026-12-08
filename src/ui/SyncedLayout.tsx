@@ -69,32 +69,29 @@ export function SyncedLayout<Page extends SyncedPage>({
         </Link>
       </nav>
 
-      <header>
-        <div>
-          <h1>{title}</h1>
-          <hr/>
-          <p className="summary">
-            {summary ?? (phase === 'loading' ? 'Loading…' : 'Nothing synced yet')}
-          </p>
+      {/* Title and sync on one line, a rule the width of the page, then the summary and options. */}
+      <header className="page-header">
+        <h1 className="page-title">{title}</h1>
+
+        <div className="sync">
+          <span className="synced-at">
+            {syncedAt ? `Last synced ${timeAgo(syncedAt)}` : 'Never synced'}
+            {nightly && (
+              <>
+                <br />
+                Syncs automatically at {nightly.at}
+              </>
+            )}
+          </span>
+          <button type="button" onClick={() => sync()} disabled={syncing || phase === 'loading'}>
+            {syncing ? 'Syncing…' : 'Sync'}
+          </button>
         </div>
 
-        <div className="header-side">
-          <div className="sync">
-            <span className="synced-at">
-              {syncedAt ? `Last synced ${timeAgo(syncedAt)}` : 'Never synced'}
-              {nightly && (
-                <>
-                  <br />
-                  Syncs automatically at {nightly.at}
-                </>
-              )}
-            </span>
-            <button type="button" onClick={() => sync()} disabled={syncing || phase === 'loading'}>
-              {syncing ? 'Syncing…' : 'Sync'}
-            </button>
-          </div>
-          {options && <div className="page-options">{options}</div>}
-        </div>
+        <hr />
+
+        <p className="summary">{summary ?? (phase === 'loading' ? 'Loading…' : 'Nothing synced yet')}</p>
+        {options && <div className="page-options">{options}</div>}
       </header>
 
       {error && (

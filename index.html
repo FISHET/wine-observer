@@ -4,13 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Wine Observer</title>
-    <!-- Instrument Serif for the home page's wordmark only; text= fetches just those letters. -->
+    <!--
+      Instrument Serif for the wordmark and the page titles. The whole font, not a text= subset:
+      titles vary, and a subset would leave their other letters in the fallback serif.
+    -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Instrument+Serif&text=WineObserver&display=swap"
-    />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&display=swap" />
   </head>
   <body>
     <div id="root"></div>
