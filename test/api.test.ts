@@ -640,14 +640,14 @@ describe('POST /api/storage/racks/:id/move', () => {
     });
     assert.equal(status, 200);
     assert.deepEqual(
-      body.placements.map((p: { wineId: string; column: number }) => [p.wineId, p.column]),
+      body.placements.map((p: { wineId: string; column: number }) => [p.wineId, p.column]).sort(),
       [
         ['1', 2],
         ['2', 1],
       ],
     );
     const saved = JSON.parse(await readFile(join(dataDir, 'storage.json'), 'utf8'));
-    assert.equal(saved.placements[0].column, 2);
+    assert.equal(saved.placements.find((p: { wineId: string }) => p.wineId === '1').column, 2);
   });
 });
 

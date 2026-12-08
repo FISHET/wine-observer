@@ -1,164 +1,87 @@
-import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 
 import {
   columnName,
   MAX_COLUMNS,
   MAX_ROWS,
+  type Place,
   type Placement,
   type Rack,
   type RackInput,
-  type Slot,
 } from '../storage.ts';
 import type { Wine } from '../wine.ts';
+import { useMoving } from './moving.tsx';
 import { describeWine, slotColour, StyleLegend } from './storageDisplay.tsx';
 
 export type SaveRack = (id: string, input: RackInput) => Promise<void>;
-export type MoveInRack = (rackId: string, from: Slot, to: Slot) => Promise<void>;
-
-const sameSlot = (a: Slot | null, b: Slot) => a !== null && a.column === b.column && a.position === b.position;
-
-/** The drag carries the starting slot, so a drop knows where the bottle came from. */
-const DRAG_TYPE = 'application/x-wine-slot';
 
 /**
  * One rack drawn as its grid: a column per stack, labelled, with position 1
  * at the bottom. A filled slot is coloured by the wine's style, as in the pie
  * on the home page; hovering it names the wine.
  *
- * A bottle moves within the rack by dragging it to another slot, or by
- * clicking it and then clicking where it should go (which also works on a
- * touch screen). An empty destination takes the bottle; a filled one swaps.
+ * Every slot is a place to move a bottle to, from this rack or another card
+ * (see moving.tsx): an empty slot takes it, a filled one swaps.
  */
 export function RackCard({
   rack,
   placements,
   wines,
   onSave,
-  onMove,
 }: {
   rack: Rack;
   placements: Placement[];
   wines: ReadonlyMap<string, Wine>;
   onSave: SaveRack;
-  onMove: MoveInRack;
 }) {
   const [editing, setEditing] = useState(false);
-  /** The bottle clicked to move, waiting for its destination. */
-  const [picked, setPicked] = useState<Slot | null>(null);
-  /** The slot a dragged bottle is over, to show where it would land. */
-  const [dropTarget, setDropTarget] = useState<Slot | null>(null);
-  const [moving, setMoving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const moving = useMoving();
 
   const bySlot = new Map(placements.map((p) => [`${p.column}|${p.position}`, p]));
   const capacity = rack.columns * rack.rows;
-  const nameAt = (slot: Slot) => {
-    const placement = bySlot.get(`${slot.column}|${slot.position}`);
-    const wine = placement && wines.get(placement.wineId);
-    return wine ? describeWine(wine) : placement ? `iWine ${placement.wineId}` : null;
-  };
-
-  const gridRef = useRef<HTMLDivElement>(null);
-
-  // Escape, or a click anywhere outside the grid, puts a picked bottle back down.
-  useEffect(() => {
-    if (!picked) return;
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setPicked(null);
-    const onClick = (event: MouseEvent) => {
-      if (!gridRef.current?.contains(event.target as Node)) setPicked(null);
-    };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('click', onClick);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('click', onClick);
-    };
-  }, [picked]);
-
-  const move = async (from: Slot, to: Slot) => {
-    setPicked(null);
-    setDropTarget(null);
-    if (sameSlot(from, to)) return;
-    setMoving(true);
-    setError(null);
-    try {
-      await onMove(rack.id, from, to);
-    } catch (caught) {
-      setError((caught as Error).message);
-    } finally {
-      setMoving(false);
-    }
-  };
-
-  const click = (slot: Slot, filled: boolean) => {
-    if (moving) return;
-    if (picked) {
-      if (sameSlot(picked, slot)) setPicked(null);
-      else void move(picked, slot);
-    } else if (filled) {
-      setPicked(slot);
-      setError(null);
-    }
-  };
-
-  const drop = (slot: Slot) => (event: DragEvent) => {
-    event.preventDefault();
-    const from = JSON.parse(event.dataTransfer.getData(DRAG_TYPE) || 'null') as Slot | null;
-    if (from) void move(from, slot);
-  };
 
   const slots = [];
   // The grid fills row by row from the top, so start at the highest position.
   for (let position = rack.rows; position >= 1; position--) {
     for (let column = 1; column <= rack.columns; column++) {
-      const slot = { column, position };
+      const place: Place = { kind: 'rack', rack: rack.id, column, position };
+      const key = `rack|${rack.id}|${column}|${position}`;
       const placement = bySlot.get(`${column}|${position}`);
       const wine = placement && wines.get(placement.wineId);
+      const name = placement ? (wine ? describeWine(wine) : `iWine ${placement.wineId}`) : '';
+      const from = `${rack.name} · ${columnName(rack, column)} · pos ${position}`;
       // The column is labelled above the grid, so the tooltip needs only the position.
       const label = placement
         ? `${position} - ${wine ? describeWine(wine) : `Not in stock (iWine ${placement.wineId})`}`
         : `${position} - Free`;
+      const isPicked = moving.picked?.key === key;
       const classes = [
         'slot',
         placement && 'filled',
         placement && !wine && 'unknown',
-        sameSlot(picked, slot) && 'picked',
-        sameSlot(dropTarget, slot) && 'drop-target',
-        picked && !sameSlot(picked, slot) && 'can-drop',
+        isPicked && 'picked',
+        moving.over === key && 'drop-target',
+        moving.picked && !isPicked && 'can-drop',
       ].filter(Boolean);
 
       slots.push(
         <button
-          key={`${column}|${position}`}
+          key={key}
           type="button"
+          data-move-target
           className={classes.join(' ')}
           style={placement ? { background: slotColour(wine) } : undefined}
           title={label}
           aria-label={`${columnName(rack, column)}, ${label}`}
-          aria-pressed={sameSlot(picked, slot)}
-          disabled={moving}
-          onClick={() => click(slot, !!placement)}
-          draggable={!!placement && !moving}
-          onDragStart={(event) => {
-            event.dataTransfer.setData(DRAG_TYPE, JSON.stringify(slot));
-            event.dataTransfer.effectAllowed = 'move';
-            setPicked(null);
-          }}
-          onDragOver={(event) => {
-            if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
-            event.preventDefault();
-            event.dataTransfer.dropEffect = 'move';
-            if (!sameSlot(dropTarget, slot)) setDropTarget(slot);
-          }}
-          onDragLeave={() => setDropTarget((t) => (sameSlot(t, slot) ? null : t))}
-          onDragEnd={() => setDropTarget(null)}
-          onDrop={drop(slot)}
+          aria-pressed={isPicked}
+          disabled={moving.busy}
+          onClick={() => moving.click({ place, key, filled: !!placement, name, from })}
+          {...(placement ? moving.dragFrom({ place, key, name, from }) : {})}
+          {...moving.dropOn(place, key)}
         />,
       );
     }
   }
-
-  const pickedName = picked && nameAt(picked);
 
   return (
     <section
@@ -188,18 +111,8 @@ export function RackCard({
         />
       )}
 
-      <p className={`rack-hint${error ? ' rack-error' : ''}`} aria-live="polite">
-        {error ??
-          (moving
-            ? 'Moving…'
-            : picked
-              ? `Moving ${pickedName} from ${columnName(rack, picked.column)}, pos ${picked.position}. ` +
-                'Click where it should go (a filled slot swaps), or press Esc to cancel.'
-              : 'Drag a bottle to another slot, or click it and then click where it should go.')}
-      </p>
-
       <div className="rack-scroll">
-        <div ref={gridRef} className="rack-grid" style={{ gridTemplateColumns: `repeat(${rack.columns}, minmax(1.6rem, 1fr))` }}>
+        <div className="rack-grid" style={{ gridTemplateColumns: `repeat(${rack.columns}, minmax(1.6rem, 1fr))` }}>
           {Array.from({ length: rack.columns }, (_, i) => (
             <span key={i} className="rack-column-label" title={columnName(rack, i + 1)}>
               {rack.columnLabels[i] || i + 1}

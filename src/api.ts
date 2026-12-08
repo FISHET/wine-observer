@@ -20,6 +20,9 @@
  *   PUT  /api/storage/bonds/:id/en-primeur/:wineId     mark a wine there en primeur,
  *                                  with { expected: "Spring 2027" | null }
  *   DELETE /api/storage/bonds/:id/en-primeur/:wineId  mark it arrived
+ *   POST /api/storage/move         move a bottle between rack slots and fridge shelves:
+ *                                  { from, to }, each a Place (see storage.ts); a filled
+ *                                  destination swaps
  *   POST /api/storage/racks/:id/move  move a bottle within a rack: { from, to }, each
  *                                  { column, position }; an occupied destination swaps
  *                                  All three write data/storage.json and return the new storage.
@@ -63,6 +66,7 @@ import {
 import {
   clearEnPrimeur,
   EMPTY_STORAGE,
+  moveBottle,
   moveInRack,
   overPlaced,
   parseStorage,
@@ -242,6 +246,14 @@ export function createApi(options: ApiOptions) {
   function editStorage(change: (storage: Storage) => Storage): Promise<Storage> {
     const run = storageQueue.then(async () => {
       const next = change(await readStorage());
+      // Every change must leave a file that loads: the same checks as on reading, so no
+      // edit (whatever its own checks missed) can save a slot doubled up or a shelf over-full.
+      try {
+        parseStorage(serialiseStorage(next));
+      } catch (error) {
+        if (error instanceof DataFileError) throw new StorageError(error.message.replace(/^data\/storage\.json: /, ''));
+        throw error;
+      }
       await mkdir(dataDir, { recursive: true });
       // Written beside it then renamed over it, so a crash never leaves half a file.
       const path = join(dataDir, STORAGE_FILE);
@@ -365,6 +377,11 @@ export function createApi(options: ApiOptions) {
         }
         const input = await readJson(req);
         return send(res, 200, await editStorage((storage) => setEnPrimeur(storage, bondId, wineId, input)));
+      }
+
+      if (route === 'POST /api/storage/move') {
+        const input = await readJson(req);
+        return send(res, 200, await editStorage((storage) => moveBottle(storage, input)));
       }
 
       const move = /^POST \/api\/storage\/racks\/([\w-]{1,64})\/move$/.exec(route);
