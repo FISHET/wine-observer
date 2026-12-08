@@ -7,6 +7,7 @@ import { CELLAR_TABLES } from '../pageTables.ts';
 import { bondTotals, onlyInBond, type FridgeInput, type RackInput, type Slot, type Storage } from '../storage.ts';
 import type { Wine } from '../wine.ts';
 import { BondCard, BondEditor } from './BondCard.tsx';
+import { CollectionCard } from './CollectionCard.tsx';
 import { DataTable } from './DataTable.tsx';
 import { FridgeCard, FridgeEditor } from './FridgeCard.tsx';
 import { Notice } from './Notice.tsx';
@@ -70,6 +71,19 @@ export function CellarPage() {
 
   const problems = cellar?.storageProblems ?? [];
 
+  const collection = cellar && storage && cellar.wines.length > 0 ? <CollectionCard cellar={cellar} storage={storage} /> : null;
+  const rackCards =
+    storage?.racks.map((rack) => (
+      <RackCard
+        key={rack.id}
+        rack={rack}
+        placements={storage.placements.filter((p) => p.rack === rack.id)}
+        wines={wines}
+        onSave={saveRack}
+        onMove={moveInRack}
+      />
+    )) ?? [];
+
   // Mostly this page answers "what's in the house", so bond is hidden unless asked for.
   const [showBond, setShowBond] = useState(readShowBond);
   const toggleBond = (show: boolean) => {
@@ -95,16 +109,8 @@ export function CellarPage() {
       title="Cellar"
       tables={CELLAR_TABLES}
       state={state}
-      summary={
-        counts && counts.wines > 0
-          ? [
-              `${counts.bottles} bottles in stock`,
-              `${counts.wines} distinct wines`,
-              // From the bond cards, en primeur included; most of it is also in the stock count.
-              ...(bond && bond.bottles > 0 ? [`${bond.bottles} in bond`] : []),
-            ].join(' · ')
-          : null
-      }
+      // The figures are on the Collection card.
+      summary={counts && counts.wines > 0 ? 'All wines you own' : null}
       empty={
         <>
           No cellar data yet. Hit <strong>Sync</strong> to pull it from CellarTracker.
@@ -137,19 +143,23 @@ export function CellarPage() {
       {storage && (
         <div className="racks">
           {/* Racks, then fridges, then bond accounts, each on rows of their own, side by side where they fit. */}
-          {storage.racks.length > 0 && (
-            <div className="storage-row">
-              {storage.racks.map((rack) => (
-                <RackCard
-                  key={rack.id}
-                  rack={rack}
-                  placements={storage.placements.filter((p) => p.rack === rack.id)}
-                  wines={wines}
-                  onSave={saveRack}
-                  onMove={moveInRack}
-                />
-              ))}
-            </div>
+          {/*
+            Collection always comes first. Beside a single rack it shares the row where there's
+            room, and wraps to sit alone above it where there isn't; with several racks it has
+            the first row to itself and the racks follow on their own.
+          */}
+          {storage.racks.length > 1 ? (
+            <>
+              {collection && <div className="storage-row">{collection}</div>}
+              <div className="storage-row">{rackCards}</div>
+            </>
+          ) : (
+            (collection || rackCards.length > 0) && (
+              <div className="storage-row">
+                {collection}
+                {rackCards}
+              </div>
+            )
           )}
           {storage.fridges.length > 0 && (
             <div className="storage-row">

@@ -1,4 +1,6 @@
 import type { Cellar } from '../api.ts';
+import { bondTotals, type Storage } from '../storage.ts';
+import type { CellarTotals } from '../wine.ts';
 import { breakdown } from '../breakdown.ts';
 import { asMoney } from '../table.ts';
 import { BreakdownLists } from './BreakdownLists.tsx';
@@ -8,6 +10,55 @@ import { StatTile } from './StatTile.tsx';
 import { useSynced } from './useSynced.ts';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * Bottles in stock, as CellarTracker counts them (bond included), with how
+ * many distinct wines that is and how many bottles are in bond. Shared by
+ * this card and the Cellar page's.
+ */
+export function BottlesTile({ totals, storage }: { totals: CellarTotals; storage: Storage }) {
+  const inBond = bondTotals(storage).bottles;
+  return (
+    <StatTile
+      label="Bottles in stock"
+      value={totals.bottles.toLocaleString('en-GB')}
+      note={[
+        `${totals.wines.toLocaleString('en-GB')} distinct wines`,
+        // Bottles on the bond cards, en primeur included.
+        ...(inBond > 0 ? [`${inBond.toLocaleString('en-GB')} in bond`] : []),
+      ].join(' · ')}
+    />
+  );
+}
+
+/**
+ * What the bottles in stock are worth, on average and in all, leaving out
+ * those with no valuation. Shared by this card and the Cellar page's.
+ */
+export function ValueTiles({ totals }: { totals: CellarTotals }) {
+  return (
+    <>
+      <StatTile
+        label="Average value"
+        value={asMoney(totals.averageValue)}
+        note={
+          totals.unvaluedBottles > 0
+            ? `Of the ${(totals.bottles - totals.unvaluedBottles).toLocaleString('en-GB')} valued bottles`
+            : undefined
+        }
+      />
+      <StatTile
+        label="Total value"
+        value={asMoney(totals.value)}
+        note={
+          totals.unvaluedBottles > 0
+            ? `Excludes ${plural(totals.unvaluedBottles, 'bottle')} with no valuation`
+            : undefined
+        }
+      />
+    </>
+  );
+}
 
 /**
  * What's in the cellar: bottles in stock, what they're worth, and the styles,
@@ -43,29 +94,8 @@ export function CellarValueCard() {
   return (
     <Card title="Your Collection">
       <div className="stat-row">
-        <StatTile
-          label="Bottles in stock"
-          value={totals.bottles.toLocaleString('en-GB')}
-          note={totals.pending > 0 ? `${totals.pending} more on order` : undefined}
-        />
-        <StatTile
-          label="Average value"
-          value={asMoney(totals.averageValue)}
-          note={
-            totals.unvaluedBottles > 0
-              ? `Of the ${(totals.bottles - totals.unvaluedBottles).toLocaleString('en-GB')} valued bottles`
-              : undefined
-          }
-        />
-        <StatTile
-          label="Total value"
-          value={asMoney(totals.value)}
-          note={
-            totals.unvaluedBottles > 0
-              ? `Excludes ${plural(totals.unvaluedBottles, 'bottle')} with no valuation`
-              : undefined
-          }
-        />
+        <BottlesTile totals={totals} storage={page.storage} />
+        <ValueTiles totals={totals} />
       </div>
       <BreakdownLists breakdown={held} stylesLabel="Styles in Cellar" />
       <p className="stat-note">By bottles in stock, including any in bond.</p>

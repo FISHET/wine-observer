@@ -164,8 +164,9 @@ export function RackCard({
     <section
       className="rack-card"
       aria-label={rack.name}
-      // As wide as its slots need, so two small racks can share a row but a big one has it to itself.
-      style={{ flexBasis: `calc(${rack.columns} * 2.2rem + 2.2rem)` }}
+      // As wide as its slots need, or its column labels where it has them ("Australia" needs
+      // more than a slot), so cards beside it wrap to a new row before the labels get cut short.
+      style={{ flexBasis: `calc(${rack.columns} * ${rack.columnLabels.some(Boolean) ? 3.6 : 2.2}rem + 2.2rem)` }}
     >
       <div className="rack-head">
         <h2 className="card-title">{rack.name}</h2>

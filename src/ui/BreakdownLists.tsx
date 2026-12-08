@@ -70,7 +70,7 @@ const PIE_RADIUS = 48;
  * Every style's share as a pie, with a legend that names each slice and gives
  * its figures. Hovering a slice or its legend row picks it out.
  */
-function StylePie({ label, styles }: { label: string; styles: Tally[] }) {
+export function StylePie({ label, styles }: { label: string; styles: Tally[] }) {
   const [hovered, setHovered] = useState<string | null>(null);
   const slices = pieSlices(styles);
   const total = slices.reduce((sum, s) => sum + s.bottles, 0);

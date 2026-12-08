@@ -165,12 +165,39 @@ header {
   gap: 2rem;
 }
 
-/* The header's right-hand side: the sync button, then any page options under it. */
-.header-side {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.6rem;
+/*
+ * A synced page's header: the title, in the wordmark's serif, with the sync
+ * button opposite; a rule across the whole page; then the summary, with any
+ * page options opposite it.
+ */
+.page-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 2rem;
+}
+
+h1.page-title {
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-size: 2.75rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.1;
+}
+
+.page-header > hr {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0.6rem 0;
+}
+
+.page-header > .summary {
+  margin: 0;
+}
+
+.page-header > .sync,
+.page-header > .page-options {
+  justify-self: end;
 }
 
 .page-options {
@@ -1081,4 +1108,24 @@ button.slot.drop-target {
   border: 1px solid var(--line);
   font: inherit;
   color: var(--ink);
+}
+
+/* The Cellar page's Collection card: value figures over the styles pie. */
+.storage-row > .collection-card {
+  flex-basis: 24rem;
+}
+
+.collection-card .stat-row {
+  padding-bottom: 1.1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.collection-styles {
+  padding-top: 1rem;
+}
+
+/* At the foot, like the other cards' colour keys. */
+.collection-note {
+  margin: auto 0 0;
+  padding-top: 0.85rem;
 }
