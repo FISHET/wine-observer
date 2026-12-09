@@ -4,14 +4,23 @@ import type { Cellar } from '../api.ts';
 import { columns } from '../columns.ts';
 import { locationColumn } from '../locationColumn.ts';
 import { CELLAR_TABLES } from '../pageTables.ts';
-import { bondTotals, onlyInBond, type FridgeInput, type Place, type RackInput, type Storage } from '../storage.ts';
+import {
+  bondTotals,
+  onlyInBond,
+  standingProblems,
+  type FridgeInput,
+  type Place,
+  type RackInput,
+  type RemovablePlace,
+  type Storage,
+} from '../storage.ts';
 import type { Wine } from '../wine.ts';
 import { BondCard, BondEditor } from './BondCard.tsx';
 import { CollectionCard } from './CollectionCard.tsx';
 import { DataTable } from './DataTable.tsx';
 import { FridgeCard, FridgeEditor } from './FridgeCard.tsx';
+import { DrunkNotice, flagsOf } from './DrunkNotice.tsx';
 import { MovingProvider, MovingStatus } from './moving.tsx';
-import { Notice } from './Notice.tsx';
 import { RackCard, RackEditor } from './RackCard.tsx';
 import { SyncedLayout } from './SyncedLayout.tsx';
 import { useSynced } from './useSynced.ts';
@@ -60,6 +69,7 @@ export function CellarPage() {
     setSaved(await (change === 'arrived' ? sendStorage('DELETE', path) : sendStorage('PUT', path, change)));
   };
   const moveBottle = async (from: Place, to: Place) => setSaved(await sendStorage('POST', 'move', { from, to }));
+  const removeBottles = async (places: RemovablePlace[]) => setSaved(await sendStorage('POST', 'remove', { places }));
   const newId = (kind: string) => `${kind}-${Date.now().toString(36)}`;
 
   const wines = useMemo(() => new Map<string, Wine>(cellar?.wines.map((w) => [w.id, w]) ?? []), [cellar]);
@@ -69,7 +79,12 @@ export function CellarPage() {
     [storage, hasStorage],
   );
 
-  const problems = cellar?.storageProblems ?? [];
+  // As the server found them, less any already cleared on this page since.
+  const problems = useMemo(
+    () => (storage ? standingProblems(cellar?.storageProblems ?? [], storage) : []),
+    [cellar, storage],
+  );
+  const flags = useMemo(() => flagsOf(problems), [problems]);
 
   const collection = cellar && storage && cellar.wines.length > 0 ? <CollectionCard cellar={cellar} storage={storage} /> : null;
   const rackCards =
@@ -128,19 +143,9 @@ export function CellarPage() {
         ) : null
       }
     >
-      {problems.length > 0 && (
-        <Notice>
-          {problems.length === 1 ? 'One wine has' : `${problems.length} wines have`} more bottles placed than
-          in stock or on order, usually because a bottle was drunk but is still placed here:{' '}
-          {problems
-            .map((p) => `${wines.get(p.wineId)?.wine ?? `iWine ${p.wineId}`} (${p.placed} placed, ${p.held} held)`)
-            .join('; ')}
-          .
-        </Notice>
-      )}
-
       {storage && (
-        <MovingProvider onMove={moveBottle}>
+        <MovingProvider flags={flags} onMove={moveBottle} onRemove={removeBottles}>
+          <DrunkNotice problems={problems} storage={storage} wines={wines} />
           <div className="racks">
             <MovingStatus />
             {/* Racks, then fridges, then bond accounts, each on rows of their own, side by side where they fit. */}

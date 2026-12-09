@@ -6,6 +6,8 @@ import {
   describePlacement,
   overPlaced,
   parseStorage,
+  placesOfWine,
+  removeBottles,
   locationsByWine,
   bondTotals,
   clearEnPrimeur,
@@ -16,6 +18,7 @@ import {
   setEnPrimeur,
   saveFridge,
   saveRack,
+  standingProblems,
   StorageError,
   type Rack,
   type Storage,
@@ -209,7 +212,7 @@ describe('overPlaced', () => {
       { wineId: '200', rack: 'rack-a', column: 1, position: 3 },
     ]);
     assert.deepEqual(overPlaced(placed, new Map([['100', 1], ['200', 3]])), [
-      { wineId: '100', placed: 2, held: 1 },
+      { wineId: '100', placed: 2, held: 1, drunk: null },
     ]);
   });
 });
@@ -424,5 +427,70 @@ describe('moveBottle', () => {
     assert.throws(() => moveBottle(start(), { from: rackSlot(1, 1), to: { kind: 'bond', bond: 'x' } }), /only move to a rack or a fridge/);
     assert.throws(() => moveBottle(start(), { from: rackSlot(2, 2), to: shelf(1) }), /no bottle to move/);
     assert.throws(() => moveBottle(start(), { from: rackSlot(1, 1), to: shelf(1, '999') }), /isn't on Left fridge · Top any more/);
+  });
+});
+
+describe('drunk bottles', () => {
+  test('a wine gone from stock carries what the Consumed table says', () => {
+    const placed = storage([{ wineId: '6092', rack: 'rack-a', column: 3, position: 2 }]);
+    const drunk = new Map([['6092', { count: 1, lastDate: '2026-12-08', name: 'Duckhorn Cabernet 1997', style: 'Red' }]]);
+    assert.deepEqual(overPlaced(placed, new Map(), drunk), [
+      { wineId: '6092', placed: 1, held: 0, drunk: { count: 1, lastDate: '2026-12-08', name: 'Duckhorn Cabernet 1997', style: 'Red' } },
+    ]);
+  });
+
+  test('takes bottles out of a rack slot, a fridge shelf and a bond account at once', () => {
+    const full: Storage = {
+      ...storage([{ wineId: '100', rack: 'rack-a', column: 1, position: 1 }]),
+      fridges: [{ id: 'fridge-l', ...fridgeInput }],
+      fridgePlacements: [
+        { wineId: '200', fridge: 'fridge-l', shelf: 1 },
+        { wineId: '200', fridge: 'fridge-l', shelf: 1 },
+      ],
+      bonds: [{ id: 'bond-lw', name: 'L&W' }],
+      bondPlacements: [{ wineId: '300', bond: 'bond-lw' }],
+      enPrimeur: [{ bond: 'bond-lw', wineId: '300', expected: null }],
+    };
+    const emptied = removeBottles(full, {
+      places: [
+        { kind: 'rack', rack: 'rack-a', column: 1, position: 1 },
+        { kind: 'fridge', fridge: 'fridge-l', shelf: 1, wineId: '200' },
+        { kind: 'bond', bond: 'bond-lw', wineId: '300' },
+      ],
+    });
+    assert.equal(emptied.placements.length, 0);
+    assert.equal(emptied.fridgePlacements.length, 1, 'only one of the two bottles on the shelf');
+    assert.equal(emptied.bondPlacements.length, 0);
+    assert.deepEqual(emptied.enPrimeur, [], "the account's last bottle takes its en primeur mark with it");
+    assert.doesNotThrow(() => parseStorage(json(emptied)));
+  });
+
+  test('refuses an empty slot, or nothing to remove', () => {
+    assert.throws(
+      () => removeBottles(storage(), { places: [{ kind: 'rack', rack: 'rack-a', column: 1, position: 1 }] }),
+      /already empty/,
+    );
+    assert.throws(() => removeBottles(storage(), { places: [] }), /places/);
+  });
+});
+
+describe('standingProblems and placesOfWine', () => {
+  const twoPlaced = storage([
+    { wineId: '100', rack: 'rack-a', column: 1, position: 1 },
+    { wineId: '100', rack: 'rack-a', column: 1, position: 2 },
+  ]);
+  const problem = { wineId: '100', placed: 2, held: 1, drunk: null };
+
+  test('a problem stands until enough bottles are taken out', () => {
+    assert.deepEqual(standingProblems([problem], twoPlaced), [problem]);
+    const one = removeBottles(twoPlaced, { places: [{ kind: 'rack', rack: 'rack-a', column: 1, position: 2 }] });
+    assert.deepEqual(standingProblems([problem], one), []);
+  });
+
+  test("lists every place a wine's bottles are", () => {
+    assert.deepEqual(placesOfWine(twoPlaced, '100'), [
+      { kind: 'rack', rack: 'rack-a', column: 1, position: 1 },
+      { kind: 'rack', rack: 'rack-a', column: 1, position: 2 },
+    ]);
   });
 });

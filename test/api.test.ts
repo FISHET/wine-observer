@@ -561,7 +561,7 @@ describe('PUT /api/storage/racks/:id', () => {
     );
     const { body } = await call(createApi({ dataDir }), 'GET', '/api/cellar');
     assert.equal((body as Cellar).storage.placements.length, 2);
-    assert.deepEqual((body as Cellar).storageProblems, [{ wineId: '2', placed: 2, held: 1 }]);
+    assert.deepEqual((body as Cellar).storageProblems, [{ wineId: '2', placed: 2, held: 1, drunk: null }]);
   });
 
   test('says what is wrong with a bad rack, and saves nothing', async () => {
@@ -667,5 +667,38 @@ describe('en primeur endpoints', () => {
     const arrived = await call(api, 'DELETE', '/api/storage/bonds/bond-lw/en-primeur/1');
     assert.deepEqual(arrived.body.enPrimeur, []);
     assert.equal(arrived.body.bondPlacements.length, 1);
+  });
+});
+
+describe('drunk bottles still placed', () => {
+  test('the cellar says when a placed wine was drunk, and remove clears its slot', async () => {
+    const dataDir = await newDataDir();
+    await writeFile(filePath(dataDir), csv, 'utf8');
+    await writeFile(filePath(dataDir, 'Consumed'), consumedCsv, 'utf8');
+    await writeFile(
+      join(dataDir, 'storage.json'),
+      JSON.stringify({
+        racks: [{ id: 'rack-a', name: 'Wine rack', columns: 2, rows: 2 }],
+        // Larrivet (iWine 100) isn't in the cellar any more: it was drunk on 15 November.
+        placements: [{ wineId: '100', rack: 'rack-a', column: 1, position: 1 }],
+      }),
+      'utf8',
+    );
+    const api = createApi({ dataDir });
+    const { body } = await call(api, 'GET', '/api/cellar');
+    assert.deepEqual((body as Cellar).storageProblems, [
+      {
+        wineId: '100',
+        placed: 1,
+        held: 0,
+        drunk: { count: 1, lastDate: '2026-11-15', name: 'Château Larrivet-Haut-Brion 2016', style: '' },
+      },
+    ]);
+
+    const removed = await call(api, 'POST', '/api/storage/remove', {
+      places: [{ kind: 'rack', rack: 'rack-a', column: 1, position: 1 }],
+    });
+    assert.equal(removed.status, 200);
+    assert.deepEqual(removed.body.placements, []);
   });
 });

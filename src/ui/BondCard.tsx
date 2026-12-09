@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { bondRows, CASE_SIZE } from '../bondRows.ts';
 import { MAX_EXPECTED_LENGTH, type Bond, type BondPlacement, type EnPrimeur } from '../storage.ts';
 import type { Wine } from '../wine.ts';
+import { describeFlag, useMoving } from './moving.tsx';
 import { describeWine, slotColour, StyleLegend } from './storageDisplay.tsx';
 
 export type SaveBond = (id: string, input: { name: string }) => Promise<void>;
@@ -33,6 +34,7 @@ export function BondCard({
   onEnPrimeur: SaveEnPrimeur;
 }) {
   const [editing, setEditing] = useState(false);
+  const moving = useMoving();
   const name = (wineId: string) => {
     const wine = wines.get(wineId);
     return wine ? describeWine(wine) : `iWine ${wineId}`;
@@ -42,14 +44,36 @@ export function BondCard({
   const rows = bondRows(placements.filter((p) => !isEp.has(p.wineId)), name);
   const cases = rows.filter((r) => r.kind === 'case').length;
 
+  // Counts bottles as they're drawn, so each flagged one has a key of its own.
+  let drawn = 0;
   const bottle = (wineId: string, key: number) => {
     const wine = wines.get(wineId);
+    const flag = moving.flags.get(wineId);
+    const name = wine ? describeWine(wine) : flag?.kind === 'drunk' ? flag.drunk.name : `iWine ${wineId}`;
+    const pickKey = `bond|${bond.id}|${drawn++}`;
+    const classes = [
+      'slot filled',
+      flag?.kind === 'drunk' && 'drunk',
+      !wine && flag?.kind !== 'drunk' && 'unknown',
+      moving.picked?.key === pickKey && 'picked',
+    ].filter(Boolean);
+    if (!flag) {
+      return <span key={key} className={classes.join(' ')} style={{ background: slotColour(wine) }} title={name} />;
+    }
+    // Only a flagged bottle in bond can be picked up, and only to be taken out: bond takes no moves.
     return (
-      <span
+      <button
         key={key}
-        className={`slot filled${wine ? '' : ' unknown'}`}
-        style={{ background: slotColour(wine) }}
-        title={wine ? describeWine(wine) : `Not in stock or on order (iWine ${wineId})`}
+        type="button"
+        data-move-target
+        className={classes.join(' ')}
+        style={{ background: slotColour(wine ?? (flag?.kind === 'drunk' ? flag.drunk : undefined)) }}
+        title={`${name} · ${describeFlag(flag)}`}
+        aria-label={`${bond.name}, ${name}, ${describeFlag(flag)}`}
+        disabled={moving.busy}
+        onClick={() =>
+          moving.click({ place: { kind: 'bond', bond: bond.id, wineId }, key: pickKey, filled: true, name, from: bond.name, flag })
+        }
       />
     );
   };

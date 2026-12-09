@@ -7,8 +7,12 @@ import type { Wine } from '../wine.ts';
 export const describeWine = (wine: Wine) =>
   [wine.producer, wine.name, wine.isNonVintage ? 'NV' : wine.vintage].filter(Boolean).join(' ');
 
-/** The wine's style colour, as in the home page's pie; Other for anything else. */
-export function slotColour(wine: Wine | undefined): string {
+/**
+ * The wine's style colour, as in the home page's pie; Other for anything
+ * else. Takes just the style, so a wine drunk out of the cellar list can
+ * still be coloured from its consumed record.
+ */
+export function slotColour(wine: Pick<Wine, 'style'> | undefined): string {
   const style = wine ? broadStyle(wine.style) : null;
   return (style && STYLE_COLOURS[style]) || OTHER_COLOUR;
 }

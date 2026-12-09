@@ -2,32 +2,62 @@
  * Moving bottles between rack slots and fridge shelves, on any card of the
  * Cellar page: a bottle is dragged, or clicked and then its destination
  * clicked. The picked-up bottle lives here, above the cards, so it can be
- * put down on another card. Bond cards take no part: wine isn't moved in or
- * out of bond this way.
+ * put down on another card. Bond cards take no part in moves: wine isn't
+ * moved in or out of bond this way.
+ *
+ * Also here: which placed bottles are flagged, as drunk (CellarTracker's
+ * Consumed table has them) or missing (gone from stock with no record), and
+ * clearing them. Picking up a flagged bottle offers "Clear this slot"; a
+ * flagged bottle in bond can be picked up for that alone.
  */
 import { createContext, useContext, useEffect, useState, type DragEvent, type ReactNode } from 'react';
 
-import type { Place } from '../storage.ts';
+import type { Drunk, Place, RemovablePlace } from '../storage.ts';
 
 /** The drag carries where the bottle came from, so a drop knows what to move. */
 const DRAG_TYPE = 'application/x-wine-place';
 
-/** A bottle picked up to move. `key` tells apart identical bottles on one shelf. */
-export type Picked = { place: Place; key: string; name: string; from: string };
+/** Why a placed bottle is flagged. */
+export type Flag = { kind: 'drunk'; drunk: Drunk } | { kind: 'missing' };
+
+/** "8 Dec 2026". */
+export const shortDate = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+/** "drunk 8 Dec 2026", or what's wrong: for tooltips and the status line. */
+export function describeFlag(flag: Flag): string {
+  if (flag.kind === 'missing') return 'not in stock, and not in CellarTracker’s consumed list';
+  return flag.drunk.lastDate ? `drunk ${shortDate(flag.drunk.lastDate)}` : 'drunk';
+}
+
+/** A bottle picked up. `key` tells apart identical bottles on one shelf. */
+export type Picked = {
+  place: RemovablePlace;
+  key: string;
+  name: string;
+  from: string;
+  flag?: Flag;
+};
+
+type Target = { place: RemovablePlace; key: string; filled: boolean; name: string; from: string; flag?: Flag };
 
 type Moving = {
   picked: Picked | null;
   busy: boolean;
   error: string | null;
+  /** Flagged wines, by iWine. */
+  flags: ReadonlyMap<string, Flag>;
   /** A click on a bottle or a place: picks it up, puts the picked one down there, or cancels. */
-  click: (target: { place: Place; key: string; filled: boolean; name: string; from: string }) => void;
+  click: (target: Target) => void;
+  /** Takes bottles out of storage; used to clear drunk ones. */
+  remove: (places: RemovablePlace[]) => Promise<void>;
   /** Props that make an element a drag source for `bottle`. */
   dragFrom: (bottle: Picked) => {
     draggable: boolean;
     onDragStart: (event: DragEvent) => void;
     onDragEnd: () => void;
   };
-  /** Props that make an element a drop target for `place`; `over` says whether a drag is above it. */
+  /** Props that make an element a drop target for `place`. */
   dropOn: (place: Place, key: string) => {
     onDragOver: (event: DragEvent) => void;
     onDragLeave: () => void;
@@ -45,12 +75,16 @@ export function useMoving(): Moving {
   return moving;
 }
 
-/** Holds the picked-up bottle for every card inside it, and sends each move. */
+/** Holds the picked-up bottle for every card inside it, and sends each move or removal. */
 export function MovingProvider({
+  flags,
   onMove,
+  onRemove,
   children,
 }: {
+  flags: ReadonlyMap<string, Flag>;
   onMove: (from: Place, to: Place) => Promise<void>;
+  onRemove: (places: RemovablePlace[]) => Promise<void>;
   children: ReactNode;
 }) {
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -58,7 +92,8 @@ export function MovingProvider({
   const [error, setError] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
 
-  // Escape, or a click anywhere that isn't a bottle or a place, puts a picked bottle back down.
+  // Escape, or a click anywhere that isn't a bottle or a place (or the status line's buttons),
+  // puts a picked bottle back down.
   useEffect(() => {
     if (!picked) return;
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setPicked(null);
@@ -73,13 +108,13 @@ export function MovingProvider({
     };
   }, [picked]);
 
-  const move = async (from: Place, to: Place) => {
+  const run = async (send: () => Promise<void>) => {
     setPicked(null);
     setOver(null);
     setBusy(true);
     setError(null);
     try {
-      await onMove(from, to);
+      await send();
     } catch (caught) {
       setError((caught as Error).message);
     } finally {
@@ -91,17 +126,20 @@ export function MovingProvider({
     picked,
     busy,
     error,
+    flags,
     over,
     click: (target) => {
       if (busy) return;
       if (picked) {
-        if (picked.key === target.key) setPicked(null);
-        else void move(picked.place, target.place);
+        // A bottle in bond can only be cleared, not moved: anywhere else just puts it down.
+        if (picked.key === target.key || picked.place.kind === 'bond' || target.place.kind === 'bond') setPicked(null);
+        else void run(() => onMove(picked.place as Place, target.place as Place));
       } else if (target.filled) {
-        setPicked({ place: target.place, key: target.key, name: target.name, from: target.from });
+        setPicked(target);
         setError(null);
       }
     },
+    remove: (places) => run(() => onRemove(places)),
     dragFrom: (bottle) => ({
       draggable: !busy,
       onDragStart: (event) => {
@@ -128,7 +166,7 @@ export function MovingProvider({
         event.preventDefault();
         event.stopPropagation();
         const from = JSON.parse(event.dataTransfer.getData(DRAG_TYPE) || 'null') as Place | null;
-        if (from) void move(from, place);
+        if (from) void run(() => onMove(from, place));
         else setOver(null);
       },
     }),
@@ -139,17 +177,34 @@ export function MovingProvider({
 
 /** What's happening, for the line above the cards: the bottle in hand, a save, or what went wrong. */
 export function MovingStatus() {
-  const { picked, busy, error } = useMoving();
+  const { picked, busy, error, remove } = useMoving();
+  if (error) return <p className="rack-hint moving-status rack-error" aria-live="polite">{error}</p>;
+  if (busy) return <p className="rack-hint moving-status" aria-live="polite">Saving…</p>;
+  if (!picked) {
+    return (
+      <p className="rack-hint moving-status" aria-live="polite">
+        Drag a bottle to another slot or shelf, on any rack or fridge, or click it and then click where it should
+        go. Dropping on a bottle swaps the two.
+      </p>
+    );
+  }
+
+  const inBond = picked.place.kind === 'bond';
   return (
-    <p className={`rack-hint moving-status${error ? ' rack-error' : ''}`} aria-live="polite">
-      {error ??
-        (busy
-          ? 'Moving…'
-          : picked
-            ? `Moving ${picked.name} from ${picked.from}. Click a free slot or shelf, or a bottle to swap with. ` +
-              'Esc cancels.'
-            : 'Drag a bottle to another slot or shelf, on any rack or fridge, or click it and then click where it ' +
-              'should go. Dropping on a bottle swaps the two.')}
+    <p className="rack-hint moving-status" aria-live="polite">
+      {picked.flag ? (
+        <>
+          {picked.name}, {picked.from}: <strong>{describeFlag(picked.flag)}</strong>.{' '}
+          <button type="button" className="link" data-move-target onClick={() => void remove([picked.place])}>
+            {inBond ? 'Take it out of bond' : 'Clear this slot'}
+          </button>
+          {inBond ? ', or press Esc.' : ', or click where it should go instead. Esc cancels.'}
+        </>
+      ) : (
+        <>
+          Moving {picked.name} from {picked.from}. Click a free slot or shelf, or a bottle to swap with. Esc cancels.
+        </>
+      )}
     </p>
   );
 }

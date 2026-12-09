@@ -674,11 +674,29 @@ export function locationsByWine(storage: Storage): Map<string, Location[]> {
   return byWine;
 }
 
+/** What CellarTracker's Consumed table says about a wine. */
+export type Drunk = {
+  /** Bottles logged as consumed. */
+  count: number;
+  /** ISO date of the latest, when dated. */
+  lastDate: string | null;
+  /** "Duckhorn Vineyards Cabernet Sauvignon Napa Valley 1997": a wine drunk out of stock has no other name here. */
+  name: string;
+  /** CellarTracker's Type, "Red": for its colour, for the same reason. */
+  style: string;
+};
+
 export type StorageProblem = {
   wineId: string;
   /** How many bottles are placed, and how many CellarTracker has in stock or on order. */
   placed: number;
   held: number;
+  /**
+   * The Consumed table's record of the wine, when it has one: the bottle was
+   * drunk, and the place just needs clearing. Null means it's gone from stock
+   * with no record of being drunk, which is worth checking in CellarTracker.
+   */
+  drunk: Drunk | null;
 };
 
 /**
@@ -686,10 +704,65 @@ export type StorageProblem = {
  * (en primeur in bond is on order, yet has a place): usually one drunk and
  * logged, but not yet taken out of storage here.
  */
-export function overPlaced(storage: Storage, held: ReadonlyMap<string, number>): StorageProblem[] {
+export function overPlaced(
+  storage: Storage,
+  held: ReadonlyMap<string, number>,
+  drunk: ReadonlyMap<string, Drunk> = new Map(),
+): StorageProblem[] {
   return [...locationsByWine(storage)]
-    .map(([wineId, list]) => ({ wineId, placed: list.length, held: held.get(wineId) ?? 0 }))
+    .map(([wineId, list]) => ({
+      wineId,
+      placed: list.length,
+      held: held.get(wineId) ?? 0,
+      drunk: drunk.get(wineId) ?? null,
+    }))
     .filter((p) => p.placed > p.held);
+}
+
+/** A bottle to take out of storage: in a rack slot, on a fridge shelf, or in bond. */
+export type RemovablePlace = Place | { kind: 'bond'; bond: string; wineId: string };
+
+/**
+ * Takes bottles out of storage, as when one has been drunk: { places: [...] }.
+ * A fridge or bond place names the wine, as those hold bottles without slots.
+ * A wine's last bottle out of a bond account also loses its en primeur mark.
+ */
+export function removeBottles(storage: Storage, input: unknown): Storage {
+  if (!isObject(input) || !Array.isArray(input['places']) || input['places'].length === 0) {
+    failWith('Send the bottles to take out as { places: [...] }.');
+  }
+  let placements = [...storage.placements];
+  let fridgePlacements = [...storage.fridgePlacements];
+  let bondPlacements = [...storage.bondPlacements];
+
+  for (const value of input['places'] as unknown[]) {
+    if (isObject(value) && value['kind'] === 'bond') {
+      const { bond, wineId } = value;
+      const at = bondPlacements.findIndex((p) => p.bond === bond && p.wineId === wineId);
+      if (at === -1) failWith(`There's no bottle of iWine ${String(wineId)} in that bond account to take out.`);
+      bondPlacements = bondPlacements.filter((_, i) => i !== at);
+      continue;
+    }
+    const place = checkPlace({ ...storage, placements, fridgePlacements }, value, 'from');
+    if (place.kind === 'rack') {
+      const at = placements.findIndex(
+        (p) => p.rack === place.rack && p.column === place.column && p.position === place.position,
+      );
+      if (at === -1) failWith(`${describePlace(storage, place)} is already empty.`);
+      placements = placements.filter((_, i) => i !== at);
+    } else {
+      const at = fridgePlacements.findIndex(
+        (p) => p.fridge === place.fridge && p.shelf === place.shelf && p.wineId === place.wineId,
+      );
+      if (at === -1) failWith(`That bottle isn't on ${describePlace(storage, place)}.`);
+      fridgePlacements = fridgePlacements.filter((_, i) => i !== at);
+    }
+  }
+
+  const enPrimeur = storage.enPrimeur.filter((e) =>
+    bondPlacements.some((p) => p.bond === e.bond && p.wineId === e.wineId),
+  );
+  return { ...storage, placements, fridgePlacements, bondPlacements, enPrimeur };
 }
 
 /**
@@ -710,4 +783,30 @@ export function bondTotals(storage: Storage): { bottles: number; enPrimeur: numb
     bottles: storage.bondPlacements.length,
     enPrimeur: storage.bondPlacements.filter((p) => ep.has(`${p.bond}|${p.wineId}`)).length,
   };
+}
+
+/**
+ * The problems that still stand once storage has changed on the page: a wine
+ * drops out when enough of its bottles have been taken out.
+ */
+export function standingProblems(problems: readonly StorageProblem[], storage: Storage): StorageProblem[] {
+  const byWine = locationsByWine(storage);
+  return problems
+    .map((p) => ({ ...p, placed: byWine.get(p.wineId)?.length ?? 0 }))
+    .filter((p) => p.placed > p.held);
+}
+
+/** Every place a wine has bottles: rack slots, fridge shelves (one per bottle) and bond accounts. */
+export function placesOfWine(storage: Storage, wineId: string): RemovablePlace[] {
+  return [
+    ...storage.placements
+      .filter((p) => p.wineId === wineId)
+      .map((p): RemovablePlace => ({ kind: 'rack', rack: p.rack, column: p.column, position: p.position })),
+    ...storage.fridgePlacements
+      .filter((p) => p.wineId === wineId)
+      .map((p): RemovablePlace => ({ kind: 'fridge', fridge: p.fridge, shelf: p.shelf, wineId })),
+    ...storage.bondPlacements
+      .filter((p) => p.wineId === wineId)
+      .map((p): RemovablePlace => ({ kind: 'bond', bond: p.bond, wineId })),
+  ];
 }

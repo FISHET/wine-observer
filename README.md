@@ -216,6 +216,17 @@ folder, so it survives container updates. Back it up with the CSVs.
   wines with every bottle in bond. Wines partly in the house, or not placed
   anywhere yet, stay. The label gives the bond total and how much is en
   primeur, and the choice is remembered in the browser.
+- **Drunk bottles still placed.** When a placed wine leaves CellarTracker's
+  stock, the Cellar page checks the Consumed table (synced with the consumed
+  page, and nightly). If it's there, the bottle shows as **drunk**: its colour
+  washed out, with a tick, and the date in its tooltip. If not, it's
+  **missing**, hatched, worth checking in CellarTracker. Nothing is cleared
+  automatically. A notice lists them with **Clear** (and **Clear all drunk**
+  when there are several), and clicking the bottle itself offers **Clear this
+  slot**. That's the way when only some of a wine's bottles have gone, since
+  the app can't know which slot was emptied. Clearing calls
+  `POST /api/storage/remove` with `{ places: [...] }`. A bond account's last
+  bottle of a wine takes its en primeur mark with it.
 - The "more placed than held" check counts bottles on order as well as in
   stock, since en primeur wine sits in bond before it arrives.
 - Racks, fridges and bond accounts share one set of ids.

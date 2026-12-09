@@ -14,7 +14,7 @@ import {
   type Place,
 } from '../storage.ts';
 import type { Wine } from '../wine.ts';
-import { useMoving } from './moving.tsx';
+import { describeFlag, useMoving } from './moving.tsx';
 import { describeWine, slotColour, StyleLegend } from './storageDisplay.tsx';
 
 export type SaveFridge = (id: string, input: FridgeInput) => Promise<void>;
@@ -106,11 +106,17 @@ export function FridgeCard({
                   // This bottle in particular: the one to move, or the one to swap with.
                   const place: Place = { ...shelfPlace, wineId: placement.wineId };
                   const key = `${shelfKey}|${j}`;
-                  const name = wine ? describeWine(wine) : `iWine ${placement.wineId}`;
+                  const flag = moving.flags.get(placement.wineId);
+                  const name = wine
+                    ? describeWine(wine)
+                    : flag?.kind === 'drunk'
+                      ? flag.drunk.name
+                      : `iWine ${placement.wineId}`;
                   const isPicked = moving.picked?.key === key;
                   const classes = [
                     'slot filled',
-                    !wine && 'unknown',
+                    flag?.kind === 'drunk' && 'drunk',
+                    !wine && flag?.kind !== 'drunk' && 'unknown',
                     isPicked && 'picked',
                     moving.over === key && 'drop-target',
                     moving.picked && !isPicked && 'can-drop',
@@ -121,13 +127,13 @@ export function FridgeCard({
                       type="button"
                       data-move-target
                       className={classes.join(' ')}
-                      style={{ background: slotColour(wine) }}
-                      title={wine ? describeWine(wine) : `Not in stock (iWine ${placement.wineId})`}
+                      style={{ background: slotColour(wine ?? (flag?.kind === 'drunk' ? flag.drunk : undefined)) }}
+                      title={flag ? `${name} · ${describeFlag(flag)}` : name}
                       aria-label={`${from}, ${name}`}
                       aria-pressed={isPicked}
                       disabled={moving.busy}
-                      onClick={() => moving.click({ place, key, filled: true, name, from })}
-                      {...moving.dragFrom({ place, key, name, from })}
+                      onClick={() => moving.click({ place, key, filled: true, name, from, flag })}
+                      {...moving.dragFrom({ place, key, name, from, flag })}
                       {...moving.dropOn(place, key)}
                     />
                   );

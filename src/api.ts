@@ -20,6 +20,8 @@
  *   PUT  /api/storage/bonds/:id/en-primeur/:wineId     mark a wine there en primeur,
  *                                  with { expected: "Spring 2027" | null }
  *   DELETE /api/storage/bonds/:id/en-primeur/:wineId  mark it arrived
+ *   POST /api/storage/remove       take bottles out of storage, as when drunk:
+ *                                  { places: [...] }, rack, fridge or bond places
  *   POST /api/storage/move         move a bottle between rack slots and fridge shelves:
  *                                  { from, to }, each a Place (see storage.ts); a filled
  *                                  destination swaps
@@ -33,7 +35,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { CellarTrackerError, type Credentials, type Table } from './cellartracker.ts';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import {
   consumedTotals,
@@ -70,6 +72,7 @@ import {
   moveInRack,
   overPlaced,
   parseStorage,
+  removeBottles,
   saveBond,
   saveFridge,
   saveRack,
@@ -77,6 +80,7 @@ import {
   setEnPrimeur,
   STORAGE_FILE,
   StorageError,
+  type Drunk,
   type Storage,
   type StorageProblem,
 } from './storage.ts';
@@ -227,8 +231,30 @@ export function createApi(options: ApiOptions) {
       wines,
       totals: totals(wines),
       storage,
-      storageProblems: overPlaced(storage, held),
+      storageProblems: overPlaced(storage, held, await readDrunk()),
     };
+  }
+
+  /**
+   * What CellarTracker's Consumed table (synced with the consumed page, and
+   * nightly) says was drunk, by iWine: so a bottle still placed but gone from
+   * stock can be shown as drunk, with when. Empty before the first sync.
+   */
+  async function readDrunk(): Promise<Map<string, Drunk>> {
+    const csv = await readOptional(basename(filePath(dataDir, 'Consumed')));
+    const drunk = new Map<string, Drunk>();
+    for (const bottle of csv === null ? [] : parseConsumed(csv)) {
+      const seen = drunk.get(bottle.wineId);
+      const name = `${bottle.wine} ${bottle.isNonVintage ? 'NV' : (bottle.vintage ?? '')}`.trim();
+      const later = !seen?.lastDate || (bottle.date !== null && bottle.date > seen.lastDate);
+      drunk.set(bottle.wineId, {
+        count: (seen?.count ?? 0) + 1,
+        lastDate: later ? bottle.date : seen.lastDate,
+        name,
+        style: bottle.style,
+      });
+    }
+    return drunk;
   }
 
   /** The racks and placements; none until the first rack is saved. */
@@ -377,6 +403,11 @@ export function createApi(options: ApiOptions) {
         }
         const input = await readJson(req);
         return send(res, 200, await editStorage((storage) => setEnPrimeur(storage, bondId, wineId, input)));
+      }
+
+      if (route === 'POST /api/storage/remove') {
+        const input = await readJson(req);
+        return send(res, 200, await editStorage((storage) => removeBottles(storage, input)));
       }
 
       if (route === 'POST /api/storage/move') {
