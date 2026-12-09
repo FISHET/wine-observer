@@ -1054,7 +1054,7 @@ button.slot.drop-target {
   flex: none;
   gap: 4px;
   flex-wrap: wrap;
-  /* Room for six, so case names line up whatever the row holds. */
+  /* Room for six, the width of two cases, so every row lines up whatever it holds. */
   width: calc(6 * 1.15rem + 5 * 4px);
 }
 
@@ -1067,14 +1067,20 @@ button.slot.drop-target {
 }
 
 /* A bond card's sections: en primeur first, then the bottles held. */
-.bond-section + .bond-section {
-  margin-top: 0.9rem;
-  padding-top: 0.9rem;
-  border-top: 1px solid var(--line);
+/*
+ * Held and en primeur side by side, halving the card between them, divided by
+ * a rule down the middle. Each half is at least one case wide.
+ */
+.bond-sections {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(var(--case-width), 1fr));
+  gap: 0 1.5rem;
 }
 
-.ep-row {
-  align-items: flex-start;
+.bond-section + .bond-section {
+  padding-left: 0.75rem;
+  margin-left: -0.75rem;
+  border-left: 1px solid var(--line);
 }
 
 .ep-detail {
@@ -1311,4 +1317,120 @@ p.wine-popup-wine {
 .wine-popup-wine .size-tag {
   font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   vertical-align: 4px;
+}
+
+/*
+ * A case in bond: one block in the wine's colour, with its bottle count. It's
+ * the size of the six bottles it holds, packed as cases are, three by two,
+ * so two cases side by side are as wide as a row of six bottles. At most two
+ * to a row, and never on a row with odd bottles.
+ */
+.bond-card {
+  --bottle: 1.15rem;
+  --bottle-gap: 4px;
+  --case-width: calc(3 * var(--bottle) + 2 * var(--bottle-gap));
+}
+
+/*
+ * A section's cases and bottles fill its width, as many to a row as fit, in
+ * whole cases. The section is a grid of case-width columns, one case to a
+ * column. The odd bottles share one item spanning every column, so it's
+ * exactly a whole number of cases wide, and its own grid of bottle-width
+ * columns gives three bottles under each case: 2 cases over 6, 3 over 9.
+ */
+.bond-fit {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--case-width));
+  align-items: start;
+  gap: var(--bottle-gap);
+}
+
+.bond-loose {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fill, var(--bottle));
+  gap: var(--bottle-gap);
+}
+
+/* A column of cases, stacked: two 6s beside a 12, say. */
+.bond-stack {
+  display: grid;
+  gap: var(--bottle-gap);
+}
+
+/* A little more room between the cases and the bottles below them. */
+.bond-stack + .bond-loose {
+  margin-top: calc(0.45rem - var(--bottle-gap));
+}
+
+.bond-loose .slot {
+  justify-self: start;
+}
+
+.bond-case {
+  width: var(--case-width);
+  /* As deep as its rows of three: a case of 3 is one row, 6 is two, 12 is four. */
+  height: calc(var(--case-rows, 2) * var(--bottle) + (var(--case-rows, 2) - 1) * var(--bottle-gap));
+  padding: 0;
+  border: 1px solid rgb(43 33 24 / 0.2);
+  border-radius: 6px;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bond-case:hover {
+  box-shadow: 0 0 0 2px var(--wine);
+}
+
+.bond-case:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+/* The pop-up's en primeur release, with its buttons. */
+.ep-controls {
+  margin-top: 0.9rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--line);
+}
+
+.ep-controls p {
+  margin: 0 0 0.5rem;
+}
+
+.ep-controls .ep-form input {
+  width: 10rem;
+  padding: 0.25rem 0.4rem;
+}
+
+/* A plain outlined button, for actions in the pop-up. */
+.popup-button {
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--wine);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--wine);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.popup-button:hover:not(:disabled) {
+  background: var(--wine);
+  color: #fff;
+}
+
+.popup-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+
+.wine-popup-actions {
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }

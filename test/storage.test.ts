@@ -18,6 +18,8 @@ import {
   setEnPrimeur,
   saveFridge,
   saveRack,
+  CASE_SIZES,
+  splitCase,
   standingProblems,
   unassignedBottles,
   StorageError,
@@ -541,5 +543,60 @@ describe('unassigned bottles', () => {
       to: { kind: 'fridge', fridge: 'fridge-l', shelf: 1, wineId: '100' },
     });
     assert.deepEqual(swapped.fridgePlacements.map((p) => p.wineId).sort(), ['101', '999']);
+  });
+});
+
+describe('cases in bond', () => {
+  const lw = (placements: Storage['bondPlacements']): Storage => ({
+    ...storage(),
+    bonds: [{ id: 'bond-lw', name: 'L&W' }],
+    bondPlacements: placements,
+  });
+  const inCase = (wineId: string, caseId: string, n = 6) =>
+    Array.from({ length: n }, () => ({ wineId, bond: 'bond-lw', case: caseId }));
+
+  test('reads cases, and refuses one that mixes wines', () => {
+    assert.equal(parseStorage(json(lw(inCase('100', 'c1')))).bondPlacements[0]!.case, 'c1');
+    const mixed = lw([...inCase('100', 'c1', 3), ...inCase('200', 'c1', 3)]);
+    assert.throws(() => parseStorage(json(mixed)), /case "c1" holds more than one wine/);
+  });
+
+  test('splitting a case leaves its bottles in the account, out of the case', () => {
+    const split = splitCase(lw(inCase('100', 'c1')), 'bond-lw', 'c1');
+    assert.equal(split.bondPlacements.length, 6);
+    assert.ok(split.bondPlacements.every((p) => p.case === undefined));
+    assert.throws(() => splitCase(split, 'bond-lw', 'c1'), /already been split/);
+  });
+
+  test('taking a bottle out uses an odd one first, and breaks a case only when it must', () => {
+    const mixed = lw([...inCase('100', 'c1'), { wineId: '100', bond: 'bond-lw' }]);
+    const one = removeBottles(mixed, { places: [{ kind: 'bond', bond: 'bond-lw', wineId: '100' }] });
+    assert.equal(one.bondPlacements.filter((p) => p.case === 'c1').length, 6, 'the case is untouched');
+
+    const two = removeBottles(one, { places: [{ kind: 'bond', bond: 'bond-lw', wineId: '100' }] });
+    assert.equal(two.bondPlacements.length, 5);
+    assert.ok(two.bondPlacements.every((p) => p.case === undefined), 'the rest are odd bottles now');
+  });
+});
+
+describe('case sizes', () => {
+  const lw = (count: number): Storage => ({
+    ...storage(),
+    bonds: [{ id: 'bond-lw', name: 'L&W' }],
+    bondPlacements: Array.from({ length: count }, () => ({ wineId: '100', bond: 'bond-lw', case: 'c1' })),
+  });
+
+  test('takes cases of 3, 6 and 12', () => {
+    assert.deepEqual(CASE_SIZES, [3, 6, 12]);
+    for (const n of CASE_SIZES) assert.equal(parseStorage(json(lw(n))).bondPlacements.length, n);
+  });
+
+  test('refuses any other size, saying what a case holds', () => {
+    assert.throws(() => parseStorage(json(lw(5))), /case "c1" has 5 bottles; a case holds 3, 6 or 12/);
+  });
+
+  test('splits a case of 12 into 12 bottles', () => {
+    const split = splitCase(lw(12), 'bond-lw', 'c1');
+    assert.equal(split.bondPlacements.filter((p) => p.case === undefined).length, 12);
   });
 });

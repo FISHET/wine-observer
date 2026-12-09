@@ -66,3 +66,13 @@ describe('sizeTag', () => {
     assert.equal(popupLines({ ...ridge, size: '1.5L' }).size, '1.5L');
   });
 });
+
+describe('a case in the pop-up', () => {
+  test("gives the case's value, with the bottle's in brackets", () => {
+    assert.equal(popupLines({ ...ridge, value: 75 }, 6).value, 'Value: £450 (£75 a bottle)');
+  });
+
+  test('still says when there is no valuation', () => {
+    assert.equal(popupLines({ ...ridge, value: null }, 6).value, 'Value: not valued');
+  });
+});

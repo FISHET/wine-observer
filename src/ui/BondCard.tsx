@@ -1,21 +1,20 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 
-import { bondRows, CASE_SIZE } from '../bondRows.ts';
-import { MAX_EXPECTED_LENGTH, type Bond, type BondPlacement, type EnPrimeur } from '../storage.ts';
+import { bondLayout, packCases, type BondCase, type BondLayout } from '../bondRows.ts';
+import type { Bond, BondPlacement, EnPrimeur } from '../storage.ts';
 import type { Wine } from '../wine.ts';
 import { describeFlag, useMoving } from './moving.tsx';
 import { describeWine, slotColour, StyleLegend } from './storageDisplay.tsx';
 
 export type SaveBond = (id: string, input: { name: string }) => Promise<void>;
-/** Sets an en primeur wine's expected release (null when not known), or with `arrived`, clears the mark. */
-export type SaveEnPrimeur = (bondId: string, wineId: string, change: { expected: string | null } | 'arrived') => Promise<void>;
 
 /**
- * One bond account. En primeur wines come first, one row each with their
- * expected release. Then the bottles held, as rows of six: each full case of a
- * wine has a row of its own, named, at the top; the odd bottles follow, six to
- * a row, named on hover. There are no shelves or slots in bond, and no
- * capacity.
+ * One bond account, in two sections laid out alike, side by side: the wine
+ * held, and en primeur wines (their expected release is on hover, and set,
+ * like arrival, in the pop-up). Then the wine held: each case as a single block in the
+ * wine's colour, then the odd bottles, six to a row. Names are in the pop-up
+ * a click opens, where a case can also be split into its bottles. There are
+ * no shelves or slots in bond, and no capacity.
  */
 export function BondCard({
   bond,
@@ -23,7 +22,6 @@ export function BondCard({
   enPrimeur,
   wines,
   onSave,
-  onEnPrimeur,
 }: {
   bond: Bond;
   placements: BondPlacement[];
@@ -31,7 +29,6 @@ export function BondCard({
   enPrimeur: EnPrimeur[];
   wines: ReadonlyMap<string, Wine>;
   onSave: SaveBond;
-  onEnPrimeur: SaveEnPrimeur;
 }) {
   const [editing, setEditing] = useState(false);
   const moving = useMoving();
@@ -39,10 +36,13 @@ export function BondCard({
     const wine = wines.get(wineId);
     return wine ? describeWine(wine) : `iWine ${wineId}`;
   };
-  const isEp = new Set(enPrimeur.map((e) => e.wineId));
-  const epWines = [...enPrimeur].sort((a, b) => name(a.wineId).localeCompare(name(b.wineId)));
-  const rows = bondRows(placements.filter((p) => !isEp.has(p.wineId)), name);
-  const cases = rows.filter((r) => r.kind === 'case').length;
+  // En primeur wines, with when they're expected: shown on hover, and set in the pop-up.
+  const expected = new Map(enPrimeur.map((e) => [e.wineId, e.expected]));
+  const ep = bondLayout(placements.filter((p) => expected.has(p.wineId)), name);
+  const held = bondLayout(placements.filter((p) => !expected.has(p.wineId)), name);
+  /** " · expected Spring 2027" for an en primeur wine with a date, for hover text. */
+  const due = (wineId: string) => (expected.get(wineId) ? ` · expected ${expected.get(wineId)}` : '');
+  const cases = new Set(placements.flatMap((p) => (p.case === undefined ? [] : [p.case]))).size;
 
   // Counts bottles as they're drawn, so each has a key of its own.
   let drawn = 0;
@@ -51,7 +51,7 @@ export function BondCard({
     const flag = moving.flags.get(wineId);
     const name = wine ? describeWine(wine) : flag?.kind === 'drunk' ? flag.drunk.name : `iWine ${wineId}`;
     const pickKey = `bond|${bond.id}|${drawn++}`;
-    const label = flag ? `${name} · ${describeFlag(flag)}` : name;
+    const label = `${name}${due(wineId)}${flag ? ` · ${describeFlag(flag)}` : ''}`;
     const classes = [
       'slot filled',
       flag?.kind === 'drunk' && 'drunk',
@@ -76,6 +76,66 @@ export function BondCard({
     );
   };
 
+  /** A case, drawn as one block with its bottle count; a click opens its pop-up. */
+  const caseBlock = (c: BondCase) => {
+    const wine = wines.get(c.wineId);
+    const flag = moving.flags.get(c.wineId);
+    const label = `${name(c.wineId)} · case of ${c.count}${due(c.wineId)}${flag ? ` · ${describeFlag(flag)}` : ''}`;
+    return (
+      <button
+        key={c.caseId}
+        type="button"
+        data-move-target
+        className={`bond-case${flag?.kind === 'drunk' ? ' drunk' : ''}`}
+        style={{
+          background: slotColour(wine ?? (flag?.kind === 'drunk' ? flag.drunk : undefined)),
+          // Three bottles across, as many rows deep as the case holds: 3 is one row, 6 two, 12 four.
+          ['--case-rows' as string]: Math.max(1, Math.ceil(c.count / 3)),
+        }}
+        title={label}
+        aria-label={`${bond.name}, ${label}`}
+        disabled={moving.busy}
+        onClick={() =>
+          moving.click({
+            wineId: c.wineId,
+            caseCount: c.count,
+            place: { kind: 'bond', bond: bond.id, wineId: c.wineId, case: c.caseId },
+            key: `case|${bond.id}|${c.caseId}`,
+            filled: true,
+            name: name(c.wineId),
+            from: bond.name,
+            flag,
+          })
+        }
+      >
+        {c.count}
+      </button>
+    );
+  };
+
+  /**
+   * One section of the card, en primeur or held, laid out the same way: its
+   * cases side by side, then its odd bottles six to a row.
+   */
+  const section = (title: string, layout: BondLayout): ReactNode => (
+      <div className="bond-section">
+        <h3 className="tally-label">{title}</h3>
+        {layout.cases.length === 0 && layout.loose.length === 0 && <p className="tally-empty">None</p>}
+        {/* As many whole cases and bottles to a row as fit; cases and bottles keep to their own rows. */}
+        <div className="bond-fit">
+          {/* Columns of cases, packed so a mix of sizes leaves no gaps. */}
+          {packCases(layout.cases).map((column) => (
+            <div key={column[0]!.caseId} className="bond-stack">
+              {column.map(caseBlock)}
+            </div>
+          ))}
+          {layout.loose.length > 0 && (
+            <div className="bond-loose">{layout.loose.map((wineId, j) => bottle(wineId, j))}</div>
+          )}
+        </div>
+      </div>
+    );
+
   return (
     <section className="rack-card bond-card" aria-label={`${bond.name}, in bond`}>
       <div className="rack-head">
@@ -99,133 +159,14 @@ export function BondCard({
         />
       )}
 
-      {placements.length === 0 && <p className="tally-empty">Nothing in this account yet.</p>}
-
-      {epWines.length > 0 && (
-        <div className="bond-section">
-          <h3 className="tally-label">En primeur</h3>
-          <ol className="bond-rows">
-            {epWines.map((entry) => (
-              <EnPrimeurRow
-                key={entry.wineId}
-                name={name(entry.wineId)}
-                bottles={placements
-                  .filter((p) => p.wineId === entry.wineId)
-                  .map((p, j) => bottle(p.wineId, j))}
-                expected={entry.expected}
-                onSave={(change) => onEnPrimeur(bond.id, entry.wineId, change)}
-              />
-            ))}
-          </ol>
-        </div>
-      )}
-
-      {rows.length > 0 && (
-        <div className="bond-section">
-          <h3 className="tally-label">Held</h3>
-          <ol className="bond-rows">
-          {rows.map((row, i) =>
-            row.kind === 'case' ? (
-              <li key={i} className="bond-row">
-                <span className="bond-bottles">
-                  {Array.from({ length: CASE_SIZE }, (_, j) => bottle(row.wineId, j))}
-                </span>
-                <span className="bond-case-name" title={name(row.wineId)}>
-                  {name(row.wineId)}
-                </span>
-              </li>
-            ) : (
-              <li key={i} className="bond-row">
-                <span className="bond-bottles">{row.wineIds.map((wineId, j) => bottle(wineId, j))}</span>
-              </li>
-            ),
-          )}
-          </ol>
-        </div>
-      )}
+      {/* Side by side: each is six bottles (or two cases) wide, so both fit. Always both, empty or not. */}
+      <div className="bond-sections">
+        {section('Held', held)}
+        {section('En primeur', ep)}
+      </div>
 
       <StyleLegend />
     </section>
-  );
-}
-
-/**
- * One en primeur wine: its bottles, its name, and when it's expected, which
- * can be added or changed in place. "Arrived" turns it into an ordinary
- * bottle held in the account.
- */
-function EnPrimeurRow({
-  name,
-  bottles,
-  expected,
-  onSave,
-}: {
-  name: string;
-  bottles: ReactNode[];
-  expected: string | null;
-  onSave: (change: { expected: string | null } | 'arrived') => Promise<void>;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const save = async (change: { expected: string | null } | 'arrived') => {
-    setSaving(true);
-    setError(null);
-    try {
-      await onSave(change);
-      setDraft(null);
-    } catch (caught) {
-      setError((caught as Error).message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <li className="bond-row ep-row">
-      <span className="bond-bottles">{bottles}</span>
-      <span className="ep-detail">
-        <span className="bond-case-name">{name}</span>
-        {draft === null ? (
-          <span className="ep-expected">
-            {expected ? `Expected ${expected}` : 'Release not known'}
-            {' · '}
-            <button type="button" className="link" onClick={() => setDraft(expected ?? '')} disabled={saving}>
-              {expected ? 'Change' : 'Add date'}
-            </button>
-            {' · '}
-            <button type="button" className="link" onClick={() => void save('arrived')} disabled={saving}>
-              Arrived
-            </button>
-          </span>
-        ) : (
-          <form
-            className="ep-form"
-            onSubmit={(event: FormEvent) => {
-              event.preventDefault();
-              void save({ expected: draft.trim() === '' ? null : draft });
-            }}
-          >
-            <input
-              aria-label={`Expected release of ${name}`}
-              placeholder="Spring 2027"
-              value={draft}
-              maxLength={MAX_EXPECTED_LENGTH}
-              autoFocus
-              onChange={(e) => setDraft(e.target.value)}
-            />
-            <button type="submit" className="link" disabled={saving}>
-              Save
-            </button>
-            <button type="button" className="link" onClick={() => setDraft(null)}>
-              Cancel
-            </button>
-          </form>
-        )}
-        {error && <span className="rack-error">{error}</span>}
-      </span>
-    </li>
   );
 }
 

@@ -723,3 +723,20 @@ describe('placing an unassigned bottle', () => {
     assert.match(again.body.error, /no bottles waiting for a place/);
   });
 });
+
+describe('POST /api/storage/bonds/:id/cases/:caseId/split', () => {
+  test('splits a case into bottles', async () => {
+    const dataDir = await newDataDir();
+    await writeFile(
+      join(dataDir, 'storage.json'),
+      JSON.stringify({
+        bonds: [{ id: 'bond-bbr', name: 'BBR' }],
+        bondPlacements: Array.from({ length: 6 }, () => ({ wineId: '1', bond: 'bond-bbr', case: 'vt2010' })),
+      }),
+      'utf8',
+    );
+    const { status, body } = await call(createApi({ dataDir }), 'POST', '/api/storage/bonds/bond-bbr/cases/vt2010/split');
+    assert.equal(status, 200);
+    assert.ok(body.bondPlacements.every((p: { case?: string }) => p.case === undefined));
+  });
+});

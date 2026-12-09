@@ -20,6 +20,7 @@
  *   PUT  /api/storage/bonds/:id/en-primeur/:wineId     mark a wine there en primeur,
  *                                  with { expected: "Spring 2027" | null }
  *   DELETE /api/storage/bonds/:id/en-primeur/:wineId  mark it arrived
+ *   POST /api/storage/bonds/:id/cases/:caseId/split  split a case in bond into its bottles
  *   POST /api/storage/remove       take bottles out of storage, as when drunk:
  *                                  { places: [...] }, rack, fridge or bond places
  *   POST /api/storage/move         move a bottle between rack slots and fridge shelves:
@@ -78,6 +79,7 @@ import {
   saveRack,
   serialiseStorage,
   setEnPrimeur,
+  splitCase,
   STORAGE_FILE,
   StorageError,
   unassignedBottles,
@@ -404,6 +406,12 @@ export function createApi(options: ApiOptions) {
         }
         const input = await readJson(req);
         return send(res, 200, await editStorage((storage) => setEnPrimeur(storage, bondId, wineId, input)));
+      }
+
+      const split = /^POST \/api\/storage\/bonds\/([\w-]{1,64})\/cases\/([\w-]{1,64})\/split$/.exec(route);
+      if (split) {
+        const [, bondId, caseId] = split as unknown as [string, string, string];
+        return send(res, 200, await editStorage((storage) => splitCase(storage, bondId, caseId)));
       }
 
       if (route === 'POST /api/storage/remove') {

@@ -14,7 +14,7 @@ export type PopupLines = {
   grape: string;
   /** "Drink 2026 – 2035". */
   drink: string;
-  /** "Value: £45". */
+  /** "Value: £45", or for a case, "Value: £270 (£45 a bottle)". */
   value: string;
 };
 
@@ -37,13 +37,22 @@ export function drinkingWindow(wine: Pick<Wine, 'drinkFrom' | 'drinkTo' | 'isNon
   return wine.isNonVintage ? 'No drinking window (NV)' : 'Drinking window not known';
 }
 
-export function popupLines(wine: Wine): PopupLines {
+/**
+ * The pop-up's lines for a wine. `caseOf` is the number of bottles when the
+ * pop-up is for a case: its value is then the case's, with the bottle's after.
+ */
+export function popupLines(wine: Wine, caseOf?: number): PopupLines {
   return {
     producer: wine.producer || 'Producer not known',
     wine: `${wine.name} (${wine.isNonVintage ? 'NV' : (wine.vintage ?? 'vintage not known')})`,
     size: sizeTag(wine.size),
     grape: wine.grape ?? 'Grape not known',
     drink: drinkingWindow(wine),
-    value: wine.value === null ? 'Value: not valued' : `Value: ${asMoney(wine.value)}`,
+    value:
+      wine.value === null
+        ? 'Value: not valued'
+        : caseOf
+          ? `Value: ${asMoney(wine.value * caseOf)} (${asMoney(wine.value)} a bottle)`
+          : `Value: ${asMoney(wine.value)}`,
   };
 }
