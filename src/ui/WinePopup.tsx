@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import type { RemovablePlace } from '../storage.ts';
 import type { Wine } from '../wine.ts';
 import { popupLines } from '../winePopup.ts';
+import { EnPrimeurControls, type EnPrimeurChange } from './EnPrimeurControls.tsx';
 import { Flag } from './Flag.tsx';
 import { describeFlag, useMovingIfAny, type Target } from './moving.tsx';
 import { slotColour } from './storageDisplay.tsx';
@@ -20,12 +21,15 @@ import { slotColour } from './storageDisplay.tsx';
 export function WinePopup({
   wine,
   target,
+  enPrimeur,
   onClose,
 }: {
   /** Undefined for a wine drunk out of the cellar list: what's known comes from its consumed record. */
   wine: Wine | undefined;
   /** The bottle clicked, when it was a bottle rather than a table row. */
   target?: Target;
+  /** When the bottle clicked is en primeur in its account: its expected release, and how to change it. */
+  enPrimeur?: { expected: string | null; onSave: (change: EnPrimeurChange) => Promise<void> };
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -42,9 +46,14 @@ export function WinePopup({
   }, []);
 
   const style = wine?.style ?? (flag?.kind === 'drunk' ? flag.drunk.style : '');
-  const lines = wine ? popupLines(wine) : null;
+  // A case's pop-up gives the case's value, with the bottle's in brackets.
+  const caseOf = target?.place.kind === 'bond' && target.place.case !== undefined ? (target.caseCount ?? 6) : undefined;
+  const lines = wine ? popupLines(wine, caseOf) : null;
   const place = target?.place;
   const canMove = place && place.kind !== 'bond';
+  // A case can be split once it's arrived: not while it's still en primeur.
+  const bondCase =
+    place?.kind === 'bond' && place.case !== undefined && !enPrimeur ? { bond: place.bond, id: place.case } : null;
   const canClear = flag && place && place.kind !== 'unassigned';
 
   return (
@@ -85,7 +94,8 @@ export function WinePopup({
       {target && moving && (
         <div className="wine-popup-bottle">
           <p className="stat-note">
-            This bottle: {target.from}
+            {bondCase ? `This case: ${target.caseCount ?? 6} bottles at ` : 'This bottle: '}
+            {target.from}
             {flag && (
               <>
                 {' · '}
@@ -93,11 +103,22 @@ export function WinePopup({
               </>
             )}
           </p>
+          {enPrimeur && (
+            <EnPrimeurControls
+              name={target.name}
+              expected={enPrimeur.expected}
+              onSave={async (change) => {
+                await enPrimeur.onSave(change);
+                // Arrived: the wine isn't en primeur any more, so there's nothing left to show here.
+                if (change === 'arrived') onClose();
+              }}
+            />
+          )}
           <div className="wine-popup-actions">
             {canMove && (
               <button
                 type="button"
-                className="link"
+                className="popup-button"
                 onClick={() => {
                   moving.pick(target);
                   onClose();
@@ -106,10 +127,23 @@ export function WinePopup({
                 Move this bottle
               </button>
             )}
+            {bondCase && (
+              <button
+                type="button"
+                className="popup-button"
+                disabled={moving.busy}
+                onClick={() => {
+                  void moving.splitCase(bondCase.bond, bondCase.id);
+                  onClose();
+                }}
+              >
+                Split into {target.caseCount ?? 6} bottles
+              </button>
+            )}
             {canClear && (
               <button
                 type="button"
-                className="link"
+                className="popup-button"
                 disabled={moving.busy}
                 onClick={() => {
                   void moving.remove([place as RemovablePlace]);

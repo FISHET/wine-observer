@@ -95,6 +95,8 @@ export function CellarPage() {
   };
   const moveBottle = async (from: MoveFrom, to: Place) => setSaved(await sendStorage('POST', 'move', { from, to }));
   const removeBottles = async (places: RemovablePlace[]) => setSaved(await sendStorage('POST', 'remove', { places }));
+  const splitCase = async (bondId: string, caseId: string) =>
+    setSaved(await sendStorage('POST', `bonds/${encodeURIComponent(bondId)}/cases/${encodeURIComponent(caseId)}/split`));
   const newId = (kind: string) => `${kind}-${Date.now().toString(36)}`;
 
   const wines = useMemo(() => new Map<string, Wine>(cellar?.wines.map((w) => [w.id, w]) ?? []), [cellar]);
@@ -114,8 +116,24 @@ export function CellarPage() {
   /** The wine whose pop-up is open, and the bottle clicked to open it, if it was a bottle. */
   const [popup, setPopup] = useState<{ wineId: string; wine?: Wine; target?: Target } | null>(null);
   const inspect = (target: Target) => target.wineId && setPopup({ wineId: target.wineId, target });
+  // A bond bottle that's en primeur gets its release date and Arrived in the pop-up.
+  const popupPlace = popup?.target?.place;
+  const popupEp =
+    popupPlace?.kind === 'bond'
+      ? storage?.enPrimeur.find((e) => e.bond === popupPlace.bond && e.wineId === popupPlace.wineId)
+      : undefined;
   const popupElement = popup && (
-    <WinePopup wine={popup.wine ?? wines.get(popup.wineId)} target={popup.target} onClose={() => setPopup(null)} />
+    <WinePopup
+      wine={popup.wine ?? wines.get(popup.wineId)}
+      target={popup.target}
+      enPrimeur={
+        popupEp && {
+          expected: popupEp.expected,
+          onSave: (change) => saveEnPrimeur(popupEp.bond, popupEp.wineId, change),
+        }
+      }
+      onClose={() => setPopup(null)}
+    />
   );
   // Bottles in stock with no place yet; worked out here, so a move updates it at once.
   const unassigned = useMemo(
@@ -222,7 +240,7 @@ export function CellarPage() {
       )}
 
       {storage && (
-        <MovingProvider flags={flags} onInspect={inspect} onMove={moveBottle} onRemove={removeBottles}>
+        <MovingProvider flags={flags} onInspect={inspect} onMove={moveBottle} onRemove={removeBottles} onSplitCase={splitCase}>
           {/* Inside the move context, so a bottle's pop-up can move or clear it. */}
           {popupElement}
           <DrunkNotice problems={problems} storage={storage} wines={wines} />
@@ -270,7 +288,6 @@ export function CellarPage() {
                     enPrimeur={storage.enPrimeur.filter((e) => e.bond === bond.id)}
                     wines={wines}
                     onSave={saveBond}
-                    onEnPrimeur={saveEnPrimeur}
                   />
                 ))}
               </div>

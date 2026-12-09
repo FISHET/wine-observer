@@ -200,15 +200,33 @@ folder, so it survives container updates. Back it up with the CSVs.
   an over-full shelf.
 - **Bond accounts** (L&W, BBR, The Wine Society) have just a name: no shelves,
   slots or capacity. A bottle in bond is `{ "wineId": "<iWine>", "bond":
-  "bond-lw" }`. The card draws rows of six, as wine is stored by the case: each
-  full case of one wine gets a named row of its own at the top, and odd bottles
-  follow, six to a row. Saving calls `PUT /api/storage/bonds/:id`.
+  "bond-lw" }`, plus `"case": "<id>"` while it's still in a case: the bottles of
+  a case share the id. The card draws each case as one block in the wine's
+  colour, with its bottle count. A case holds 3, 6 or 12 bottles (the file is
+  refused otherwise), and is drawn three bottles wide and as many rows of three
+  deep as it holds: 3 is one row, 6 two, 12 four. Mixed sizes are packed into
+  columns as deep as the section's biggest case, each case going into the first
+  column with room, so two 6s and a 12 make [6 over 6][12] rather than leaving
+  space under the 6s. The card has two sections, laid out
+  alike and side by side: Held and En primeur, each half the card, both always
+  shown ("None" when empty). In each, the cases come first, then the odd
+  bottles, as many to a row as fit, never sharing a row. Each section is a
+  grid of case-width columns, and the bottles span all of them, so a row of
+  bottles is always three per case: 2 cases over 6, 3 over 9. Names are
+  in the pop-up, which gives a case's value as the whole case with the
+  bottle's in brackets ("Value: £448 (£75 a bottle)"), and where **Split into 6 bottles** (once it has arrived: not
+  while en primeur) turns a case into odd bottles
+  (`POST /api/storage/bonds/:id/cases/:caseId/split`). Clearing a drunk bottle
+  takes an odd one before breaking into a case. Saving an account calls
+  `PUT /api/storage/bonds/:id`.
 - **En primeur:** a wine in a bond account can be marked en primeur, listed as
   `{ "bond": "bond-lw", "wineId": "<iWine>", "expected": "Spring 2027" }` in
   `enPrimeur` (`expected` is free text, or null when not known). The card
-  shows these in their own section above the bottles held, one row per wine,
-  where the expected release can be added or changed. "Arrived" removes the
-  mark, leaving the bottles as ordinary ones in the account. The calls are
+  shows these in their own section above the bottles held, one row per wine:
+  its cases and bottles, and "Expected …" once a date is set. Clicking one
+  opens the pop-up, with **Add date** (or **Change date**) and **Arrived**,
+  which removes the mark and leaves the bottles as ordinary ones in the
+  account. The calls are
   `PUT` (set or change the release) and `DELETE` (arrived) on
   `/api/storage/bonds/:id/en-primeur/:wineId`.
 - **Show in bond**, under the Sync button, is off by default, so the page shows

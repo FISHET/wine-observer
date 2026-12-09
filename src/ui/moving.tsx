@@ -43,7 +43,12 @@ export type Picked = {
 };
 
 /** A bottle or place that was clicked; `wineId` names the bottle's wine (none for an empty place). */
-export type Target = { wineId?: string; place: PickPlace; key: string; filled: boolean; name: string; from: string; flag?: Flag };
+export type Target = {
+  wineId?: string;
+  /** For a case in bond: how many bottles it holds. */
+  caseCount?: number;
+  place: PickPlace;
+  key: string; filled: boolean; name: string; from: string; flag?: Flag };
 
 type Moving = {
   picked: Picked | null;
@@ -60,6 +65,8 @@ type Moving = {
   pick: (target: Target) => void;
   /** Takes bottles out of storage; used to clear drunk ones. */
   remove: (places: RemovablePlace[]) => Promise<void>;
+  /** Splits a case in bond into its bottles. */
+  splitCase: (bondId: string, caseId: string) => Promise<void>;
   /** Props that make an element a drag source for `bottle`. */
   dragFrom: (bottle: Picked) => {
     draggable: boolean;
@@ -95,6 +102,7 @@ export function MovingProvider({
   onInspect,
   onMove,
   onRemove,
+  onSplitCase,
   children,
 }: {
   flags: ReadonlyMap<string, Flag>;
@@ -102,6 +110,7 @@ export function MovingProvider({
   onInspect: (target: Target) => void;
   onMove: (from: MoveFrom, to: Place) => Promise<void>;
   onRemove: (places: RemovablePlace[]) => Promise<void>;
+  onSplitCase: (bondId: string, caseId: string) => Promise<void>;
   children: ReactNode;
 }) {
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -163,6 +172,7 @@ export function MovingProvider({
       setError(null);
     },
     remove: (places) => run(() => onRemove(places)),
+    splitCase: (bondId, caseId) => run(() => onSplitCase(bondId, caseId)),
     dragFrom: (bottle) => ({
       draggable: !busy,
       onDragStart: (event) => {

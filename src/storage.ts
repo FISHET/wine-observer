@@ -100,6 +100,12 @@ export type Bond = {
 export type BondPlacement = {
   wineId: string;
   bond: string;
+  /**
+   * The case it's in, when it's still in one: the bottles of a case share
+   * this id. Wine is held in bond by the case; splitting one leaves its
+   * bottles in the account without it.
+   */
+  case?: string;
 };
 
 /** A wine bought en primeur into a bond account, still to ship. */
@@ -111,6 +117,9 @@ export type EnPrimeur = {
 };
 
 export const MAX_EXPECTED_LENGTH = 40;
+
+/** The sizes a case in bond comes in, in bottles. */
+export const CASE_SIZES: readonly number[] = [3, 6, 12];
 
 export type Storage = {
   racks: Rack[];
@@ -335,11 +344,30 @@ function check(value: unknown, fail: Fail): Storage {
   const checkedBondPlacements = (bondPlacements as unknown[]).map((placement, i): BondPlacement => {
     const where = `bond placement ${i + 1}`;
     if (!isObject(placement)) fail(`${where} should be an object.`);
-    const { wineId, bond } = placement;
+    const { wineId, bond, case: caseId } = placement;
     if (typeof wineId !== 'string' || wineId.trim() === '') fail(`${where} needs a wineId (iWine).`);
     if (typeof bond !== 'string' || !bondIds.has(bond)) fail(`${where} is in a bond account that doesn't exist: "${bond}".`);
-    return { wineId: wineId.trim(), bond };
+    if (caseId === undefined) return { wineId: wineId.trim(), bond };
+    if (typeof caseId !== 'string' || !/^[\w-]{1,64}$/.test(caseId)) fail(`${where}: case should be an id.`);
+    return { wineId: wineId.trim(), bond, case: caseId };
   });
+  // A case is one wine, in one account, and one of the sizes cases come in.
+  const caseOf = new Map<string, BondPlacement>();
+  const caseCount = new Map<string, number>();
+  for (const placement of checkedBondPlacements) {
+    if (placement.case === undefined) continue;
+    caseCount.set(placement.case, (caseCount.get(placement.case) ?? 0) + 1);
+    const first = caseOf.get(placement.case);
+    if (!first) caseOf.set(placement.case, placement);
+    else if (first.bond !== placement.bond || first.wineId !== placement.wineId) {
+      fail(`case "${placement.case}" holds more than one wine, or sits in more than one account.`);
+    }
+  }
+  for (const [caseId, count] of caseCount) {
+    if (!CASE_SIZES.includes(count)) {
+      fail(`case "${caseId}" has ${count} bottles; a case holds ${CASE_SIZES.join(', ').replace(/, (\d+)$/, ' or $1')}.`);
+    }
+  }
 
   const marked = new Set<string>();
   const checkedEnPrimeur = (enPrimeur as unknown[]).map((entry, i) => {
@@ -786,7 +814,7 @@ export function overPlaced(
 }
 
 /** A bottle to take out of storage: in a rack slot, on a fridge shelf, or in bond. */
-export type RemovablePlace = Place | { kind: 'bond'; bond: string; wineId: string };
+export type RemovablePlace = Place | { kind: 'bond'; bond: string; wineId: string; case?: string };
 
 /**
  * Takes bottles out of storage, as when one has been drunk: { places: [...] }.
@@ -804,9 +832,16 @@ export function removeBottles(storage: Storage, input: unknown): Storage {
   for (const value of input['places'] as unknown[]) {
     if (isObject(value) && value['kind'] === 'bond') {
       const { bond, wineId } = value;
-      const at = bondPlacements.findIndex((p) => p.bond === bond && p.wineId === wineId);
+      // An odd bottle first, so a case stays whole while there's a loose one to take.
+      const ofWine = (p: BondPlacement) => p.bond === bond && p.wineId === wineId;
+      let at = bondPlacements.findIndex((p) => ofWine(p) && p.case === undefined);
+      if (at === -1) at = bondPlacements.findIndex(ofWine);
       if (at === -1) failWith(`There's no bottle of iWine ${String(wineId)} in that bond account to take out.`);
-      bondPlacements = bondPlacements.filter((_, i) => i !== at);
+      // A bottle taken from a case breaks it: the rest are odd bottles now.
+      const broken = bondPlacements[at]!.case;
+      bondPlacements = bondPlacements
+        .filter((_, i) => i !== at)
+        .map((p) => (broken !== undefined && p.case === broken ? { wineId: p.wineId, bond: p.bond } : p));
       continue;
     }
     const place = checkPlace({ ...storage, placements, fridgePlacements }, value, 'from');
@@ -875,4 +910,17 @@ export function placesOfWine(storage: Storage, wineId: string): RemovablePlace[]
       .filter((p) => p.wineId === wineId)
       .map((p): RemovablePlace => ({ kind: 'bond', bond: p.bond, wineId })),
   ];
+}
+
+/** Splits a case in bond into its bottles: they stay in the account, as odd bottles. */
+export function splitCase(storage: Storage, bondId: string, caseId: string): Storage {
+  if (!storage.bondPlacements.some((p) => p.bond === bondId && p.case === caseId)) {
+    failWith("That case isn't in this bond account, or it's already been split.");
+  }
+  return {
+    ...storage,
+    bondPlacements: storage.bondPlacements.map((p) =>
+      p.bond === bondId && p.case === caseId ? { wineId: p.wineId, bond: p.bond } : p,
+    ),
+  };
 }
