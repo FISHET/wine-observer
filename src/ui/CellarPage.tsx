@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import type { Cellar } from '../api.ts';
 import { columns } from '../columns.ts';
@@ -8,12 +8,15 @@ import {
   bondTotals,
   onlyInBond,
   standingProblems,
+  unassignedBottles,
   type FridgeInput,
+  type MoveFrom,
   type Place,
   type RackInput,
   type RemovablePlace,
   type Storage,
 } from '../storage.ts';
+import { newUnassigned, seenAll, trimSeen, type Seen } from '../unassignedSeen.ts';
 import type { Wine } from '../wine.ts';
 import { BondCard, BondEditor } from './BondCard.tsx';
 import { CollectionCard } from './CollectionCard.tsx';
@@ -23,6 +26,8 @@ import { DrunkNotice, flagsOf } from './DrunkNotice.tsx';
 import { MovingProvider, MovingStatus } from './moving.tsx';
 import { RackCard, RackEditor } from './RackCard.tsx';
 import { SyncedLayout } from './SyncedLayout.tsx';
+import { UNASSIGNED_ID, UnassignedCard } from './UnassignedCard.tsx';
+import { Notice } from './Notice.tsx';
 import { useSynced } from './useSynced.ts';
 
 /** Sends a change to storage and returns the storage as the server now has it. */
@@ -51,6 +56,25 @@ function readShowBond(): boolean {
   }
 }
 
+/** The unassigned bottles this browser has already been told about. */
+const SEEN_UNASSIGNED_KEY = 'cellar.seenUnassigned';
+
+function readSeen(): Seen {
+  try {
+    return JSON.parse(localStorage.getItem(SEEN_UNASSIGNED_KEY) ?? '{}') as Seen;
+  } catch {
+    return {};
+  }
+}
+
+function writeSeen(seen: Seen): void {
+  try {
+    localStorage.setItem(SEEN_UNASSIGNED_KEY, JSON.stringify(seen));
+  } catch {
+    // Storage blocked: new bottles are announced again on the next visit.
+  }
+}
+
 export function CellarPage() {
   const state = useSynced<Cellar>('/api/cellar', '/api/sync');
   const cellar = state.page;
@@ -68,7 +92,7 @@ export function CellarPage() {
     const path = `bonds/${encodeURIComponent(bondId)}/en-primeur/${encodeURIComponent(wineId)}`;
     setSaved(await (change === 'arrived' ? sendStorage('DELETE', path) : sendStorage('PUT', path, change)));
   };
-  const moveBottle = async (from: Place, to: Place) => setSaved(await sendStorage('POST', 'move', { from, to }));
+  const moveBottle = async (from: MoveFrom, to: Place) => setSaved(await sendStorage('POST', 'move', { from, to }));
   const removeBottles = async (places: RemovablePlace[]) => setSaved(await sendStorage('POST', 'remove', { places }));
   const newId = (kind: string) => `${kind}-${Date.now().toString(36)}`;
 
@@ -85,6 +109,43 @@ export function CellarPage() {
     [cellar, storage],
   );
   const flags = useMemo(() => flagsOf(problems), [problems]);
+  // Bottles in stock with no place yet; worked out here, so a move updates it at once.
+  const unassigned = useMemo(
+    () => (storage && cellar ? unassignedBottles(storage, cellar.wines) : []),
+    [storage, cellar],
+  );
+
+  // Which of them are new since this browser last looked, for the notice at the top.
+  const [seen, setSeen] = useState(readSeen);
+  const loaded = !!storage && !!cellar;
+  useEffect(() => {
+    // Placing bottles lowers what's been seen, so any that come back are new again.
+    // Not before the data has loaded, when nothing looks unassigned.
+    if (!loaded) return;
+    setSeen((current) => {
+      const trimmed = trimSeen(unassigned, current);
+      writeSeen(trimmed);
+      return trimmed;
+    });
+  }, [loaded, unassigned]);
+  const fresh = loaded ? newUnassigned(unassigned, seen) : [];
+  const markSeen = () => {
+    const all = seenAll(unassigned);
+    writeSeen(all);
+    setSeen(all);
+  };
+  // Scrolling waits for the render that removes the notice, or the page shifts up under it.
+  const [goToUnassigned, setGoToUnassigned] = useState(false);
+  useEffect(() => {
+    if (!goToUnassigned) return;
+    setGoToUnassigned(false);
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById(UNASSIGNED_ID)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  }, [goToUnassigned]);
+  const showUnassigned = () => {
+    markSeen();
+    setGoToUnassigned(true);
+  };
 
   const collection = cellar && storage && cellar.wines.length > 0 ? <CollectionCard cellar={cellar} storage={storage} /> : null;
   const rackCards =
@@ -143,6 +204,15 @@ export function CellarPage() {
         ) : null
       }
     >
+      {fresh.length > 0 && (
+        <Notice key={fresh.map((u) => `${u.wineId}x${u.count}`).join()} onDismiss={markSeen}>
+          {freshSummary(fresh, wines)}{' '}
+          <button type="button" className="link" onClick={showUnassigned}>
+            Show {fresh.length === 1 && fresh[0]!.count === 1 ? 'it' : 'them'}
+          </button>
+        </Notice>
+      )}
+
       {storage && (
         <MovingProvider flags={flags} onMove={moveBottle} onRemove={removeBottles}>
           <DrunkNotice problems={problems} storage={storage} wines={wines} />
@@ -193,6 +263,12 @@ export function CellarPage() {
                     onEnPrimeur={saveEnPrimeur}
                   />
                 ))}
+              </div>
+            )}
+            {/* Bottles with no place yet, below every card they could go to; gone when there are none. */}
+            {unassigned.length > 0 && (
+              <div className="storage-row">
+                <UnassignedCard unassigned={unassigned} wines={wines} />
               </div>
             )}
             {adding ? (
@@ -253,4 +329,21 @@ export function CellarPage() {
       )}
     </SyncedLayout>
   );
+}
+
+/** "3 new bottles have no place yet: Silverhand Estate Pinot Noir Silver Reign NV ×2 and Chapel Down Brut NV." */
+function freshSummary(fresh: readonly { wineId: string; count: number }[], wines: ReadonlyMap<string, Wine>): string {
+  const bottles = fresh.reduce((sum, u) => sum + u.count, 0);
+  const names = fresh.map((u) => {
+    const wine = wines.get(u.wineId);
+    const name = wine ? `${wine.wine} ${wine.isNonVintage ? 'NV' : (wine.vintage ?? '')}`.trim() : `iWine ${u.wineId}`;
+    return u.count > 1 ? `${name} ×${u.count}` : name;
+  });
+  const listed =
+    names.length <= 3
+      ? names.length === 1
+        ? names[0]
+        : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+      : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
+  return `${bottles} new ${bottles === 1 ? 'bottle has' : 'bottles have'} no place yet: ${listed}.`;
 }

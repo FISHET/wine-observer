@@ -216,6 +216,16 @@ folder, so it survives container updates. Back it up with the CSVs.
   wines with every bottle in bond. Wines partly in the house, or not placed
   anywhere yet, stay. The label gives the bond total and how much is en
   primeur, and the choice is remembered in the browser.
+- **Unassigned** bottles are in stock but have no place: a wine's stock less
+  its placements, where placements in bond first use up bottles on order. A
+  card lists them, below all the other cards, only when there are some, with
+  a size tag on any bottle that isn't 75cl ("1.5L"). When more turn up than
+  the browser has seen before, a notice at the top names them, with **Show
+  them** to scroll to the card. That, or closing the notice, marks them seen. Drag or click one into a rack slot or onto a fridge shelf like any
+  other bottle: `POST /api/storage/move` with `{ "from": { "kind":
+  "unassigned", "wineId": "<iWine>" }, "to": … }`. Dropping it on a bottle swaps
+  them, and the displaced one becomes unassigned. The server refuses a wine
+  with nothing left to place.
 - **Drunk bottles still placed.** When a placed wine leaves CellarTracker's
   stock, the Cellar page checks the Consumed table (synced with the consumed
   page, and nightly). If it's there, the bottle shows as **drunk**: its colour

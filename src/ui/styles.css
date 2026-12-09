@@ -1183,3 +1183,32 @@ button.slot.drunk.drop-target {
 .storage-notice button.link {
   font-size: inherit;
 }
+
+/* The unassigned bottles: a wine to a row, in as many columns as fit. */
+.unassigned-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+  gap: 0.5rem 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A bottle that isn't 75cl: "1.5L", "500ml". */
+.size-tag {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0 0.35rem;
+  border: 1px solid var(--wine);
+  border-radius: 3px;
+  color: var(--wine);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  vertical-align: 1px;
+}
+
+/* Room above the card when "Show them" scrolls to it. */
+#unassigned {
+  scroll-margin-top: 1rem;
+}

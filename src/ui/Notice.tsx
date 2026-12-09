@@ -12,6 +12,8 @@ type Props = {
    * shows again once that changes. Without it, closing lasts until reload.
    */
   remember?: string;
+  /** Called when the reader closes it, for a notice that tracks what's been seen itself. */
+  onDismiss?: () => void;
   children: ReactNode;
 };
 
@@ -20,7 +22,7 @@ type Props = {
  * the page reloads, or until its parent gives it a new `key`, as a fresh sync
  * does for its result.
  */
-export function Notice({ error = false, remember, children }: Props) {
+export function Notice({ error = false, remember, onDismiss, children }: Props) {
   // Which key was closed here, so a new `remember` key (after a sync) shows
   // it again, and closing still works when the browser won't store anything.
   const key = remember ?? '';
@@ -31,6 +33,7 @@ export function Notice({ error = false, remember, children }: Props) {
   const dismiss = () => {
     if (remember) rememberDismissed(remember);
     setClosedKey(key);
+    onDismiss?.();
   };
 
   return (
