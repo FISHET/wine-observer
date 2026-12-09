@@ -1,16 +1,8 @@
 import type { Unassigned } from '../storage.ts';
 import type { Wine } from '../wine.ts';
+import { sizeTag } from '../winePopup.ts';
 import { useMoving } from './moving.tsx';
 import { describeWine, slotColour } from './storageDisplay.tsx';
-
-/** CellarTracker's standard bottle; any other size gets a tag. */
-const STANDARD_SIZE = '750ml';
-
-/** "1.5L", "500ml": a bottle that isn't 75cl, which matters for whether it fits a slot. */
-export function sizeTag(size: string | undefined): string | null {
-  const trimmed = size?.trim() ?? '';
-  return trimmed === '' || trimmed.toLowerCase() === STANDARD_SIZE ? null : trimmed;
-}
 
 /** The id the page's "go to them" link scrolls to. */
 export const UNASSIGNED_ID = 'unassigned';
@@ -66,7 +58,7 @@ export function UnassignedCard({
                       aria-label={`Unassigned, ${label}`}
                       aria-pressed={isPicked}
                       disabled={moving.busy}
-                      onClick={() => moving.click({ place, key, filled: true, name: label, from: 'Unassigned' })}
+                      onClick={() => moving.click({ wineId, place, key, filled: true, name: label, from: 'Unassigned' })}
                       {...moving.dragFrom({ place, key, name: label, from: 'Unassigned' })}
                     />
                   );

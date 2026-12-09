@@ -216,6 +216,13 @@ folder, so it survives container updates. Back it up with the CSVs.
   wines with every bottle in bond. Wines partly in the house, or not placed
   anywhere yet, stay. The label gives the bond total and how much is en
   primeur, and the choice is remembered in the browser.
+- **The wine pop-up.** Clicking a bottle on any card, or a row in the table,
+  opens a pop-up with the wine's style (its colour circle) and country flag,
+  then producer, wine and vintage (with a size tag for anything but 75cl),
+  grape, drinking window and value (per bottle). From a bottle it also says where that bottle is, and offers **Move
+  this bottle** (which picks it up, as a click used to) and, for a drunk one,
+  **Clear this slot**. Dragging still moves straight away. Esc, ×, or a click
+  outside closes it. A table row stays highlighted while its pop-up is open.
 - **Unassigned** bottles are in stock but have no place: a wine's stock less
   its placements, where placements in bond first use up bottles on order. A
   card lists them, below all the other cards, only when there are some, with

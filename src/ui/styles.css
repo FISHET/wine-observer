@@ -1212,3 +1212,103 @@ button.slot.drunk.drop-target {
 #unassigned {
   scroll-margin-top: 1rem;
 }
+
+/* The wine pop-up: a small card over a dimmed page. */
+.wine-popup {
+  width: min(24rem, calc(100vw - 2rem));
+  padding: 1rem 1.2rem 1.1rem;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--wine);
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 12px 32px rgb(43 33 24 / 0.18);
+}
+
+.wine-popup::backdrop {
+  background: rgb(43 33 24 / 0.35);
+}
+
+.wine-popup p {
+  margin: 0.3rem 0 0;
+  font-size: 14px;
+}
+
+.wine-popup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.4rem;
+}
+
+.wine-popup-style {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pie-swatch.round {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+.wine-popup-close {
+  padding: 0 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.wine-popup-close:hover {
+  color: var(--wine);
+}
+
+p.wine-popup-producer {
+  margin-top: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+p.wine-popup-wine {
+  margin-top: 0;
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-size: 1.5rem;
+  line-height: 1.15;
+}
+
+.wine-popup-bottle {
+  margin-top: 0.9rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--line);
+}
+
+.wine-popup-actions {
+  display: flex;
+  gap: 1rem;
+  margin-top: 0.4rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The dialog focuses its close button on opening: a soft ring rather than the browser's box. */
+.wine-popup-close:focus-visible {
+  outline: 2px solid var(--wine);
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+
+/* In the pop-up's serif title line, the tag keeps the body font. */
+.wine-popup-wine .size-tag {
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  vertical-align: 4px;
+}

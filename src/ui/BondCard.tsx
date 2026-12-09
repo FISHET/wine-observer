@@ -44,23 +44,21 @@ export function BondCard({
   const rows = bondRows(placements.filter((p) => !isEp.has(p.wineId)), name);
   const cases = rows.filter((r) => r.kind === 'case').length;
 
-  // Counts bottles as they're drawn, so each flagged one has a key of its own.
+  // Counts bottles as they're drawn, so each has a key of its own.
   let drawn = 0;
   const bottle = (wineId: string, key: number) => {
     const wine = wines.get(wineId);
     const flag = moving.flags.get(wineId);
     const name = wine ? describeWine(wine) : flag?.kind === 'drunk' ? flag.drunk.name : `iWine ${wineId}`;
     const pickKey = `bond|${bond.id}|${drawn++}`;
+    const label = flag ? `${name} · ${describeFlag(flag)}` : name;
     const classes = [
       'slot filled',
       flag?.kind === 'drunk' && 'drunk',
       !wine && flag?.kind !== 'drunk' && 'unknown',
       moving.picked?.key === pickKey && 'picked',
     ].filter(Boolean);
-    if (!flag) {
-      return <span key={key} className={classes.join(' ')} style={{ background: slotColour(wine) }} title={name} />;
-    }
-    // Only a flagged bottle in bond can be picked up, and only to be taken out: bond takes no moves.
+    // A click opens the pop-up. Bond takes no moves; a flagged bottle can be taken out from there.
     return (
       <button
         key={key}
@@ -68,11 +66,11 @@ export function BondCard({
         data-move-target
         className={classes.join(' ')}
         style={{ background: slotColour(wine ?? (flag?.kind === 'drunk' ? flag.drunk : undefined)) }}
-        title={`${name} · ${describeFlag(flag)}`}
-        aria-label={`${bond.name}, ${name}, ${describeFlag(flag)}`}
+        title={label}
+        aria-label={`${bond.name}, ${label}`}
         disabled={moving.busy}
         onClick={() =>
-          moving.click({ place: { kind: 'bond', bond: bond.id, wineId }, key: pickKey, filled: true, name, from: bond.name, flag })
+          moving.click({ wineId, place: { kind: 'bond', bond: bond.id, wineId }, key: pickKey, filled: true, name, from: bond.name, flag })
         }
       />
     );
