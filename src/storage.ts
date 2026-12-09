@@ -476,8 +476,13 @@ function checkPlace(storage: Storage, value: unknown, which: string): Place {
  */
 export function moveBottle(storage: Storage, move: unknown): Storage {
   if (!isObject(move)) failWith('Send the move as { from, to }.');
-  const from = checkPlace(storage, move['from'], 'from');
   const to = checkPlace(storage, move['to'], 'to');
+  const rawFrom = move['from'];
+  if (isObject(rawFrom) && rawFrom['kind'] === 'unassigned') {
+    if (typeof rawFrom['wineId'] !== 'string') failWith('An unassigned bottle needs its wineId.');
+    return placeUnassigned(storage, rawFrom['wineId'], to);
+  }
+  const from = checkPlace(storage, rawFrom, 'from');
 
   const placements = [...storage.placements];
   const fridgePlacements = [...storage.fridgePlacements];
@@ -538,6 +543,67 @@ export function moveBottle(storage: Storage, move: unknown): Storage {
   }
 
   return { ...storage, placements, fridgePlacements };
+}
+
+/**
+ * Gives an unassigned bottle (in stock, but not placed anywhere) a place. An
+ * empty slot or a shelf with room takes it; a bottle already there swaps
+ * with it, and so becomes unassigned in its turn. Whether the wine has an
+ * unassigned bottle to place is for the caller, which knows the stock.
+ */
+function placeUnassigned(storage: Storage, wineId: string, to: Place): Storage {
+  const placements = [...storage.placements];
+  const fridgePlacements = [...storage.fridgePlacements];
+  if (to.kind === 'rack') {
+    const at = placements.findIndex((p) => p.rack === to.rack && p.column === to.column && p.position === to.position);
+    const entry = { wineId, rack: to.rack, column: to.column, position: to.position };
+    if (at === -1) placements.push(entry);
+    else placements[at] = entry;
+  } else {
+    const entry = { wineId, fridge: to.fridge, shelf: to.shelf };
+    if (to.wineId !== undefined) {
+      const at = fridgePlacements.findIndex((p) => p.fridge === to.fridge && p.shelf === to.shelf && p.wineId === to.wineId);
+      if (at === -1) failWith(`That bottle isn't on ${describePlace(storage, to)} any more.`);
+      fridgePlacements[at] = entry;
+    } else {
+      const fridge = storage.fridges.find((f) => f.id === to.fridge)!;
+      const load = fridgePlacements.filter((p) => p.fridge === to.fridge && p.shelf === to.shelf).length;
+      if (load >= fridge.shelves[to.shelf - 1]!.capacity) {
+        failWith(`${describePlace(storage, to)} is full. Drop the bottle onto one already there to swap them.`);
+      }
+      fridgePlacements.push(entry);
+    }
+  }
+  return { ...storage, placements, fridgePlacements };
+}
+
+/** Where a move can start: a rack slot, a fridge shelf, or the bottles still waiting for a place. */
+export type MoveFrom = Place | { kind: 'unassigned'; wineId: string };
+
+/** A wine with bottles in stock that aren't placed anywhere. */
+export type Unassigned = { wineId: string; count: number };
+
+/**
+ * Bottles in stock with no place: a wine's stock less its placements, where
+ * placements first use up any bottles on order (en primeur sits in bond
+ * before it's in stock). Wines only on order don't count: they aren't here.
+ */
+export function unassignedBottles(
+  storage: Storage,
+  wines: readonly { id: string; inStock: number; pending: number }[],
+): Unassigned[] {
+  const placed = locationsByWine(storage);
+  const stock = new Map<string, { inStock: number; pending: number }>();
+  for (const w of wines) {
+    const s = stock.get(w.id) ?? { inStock: 0, pending: 0 };
+    stock.set(w.id, { inStock: s.inStock + w.inStock, pending: s.pending + w.pending });
+  }
+  return [...stock]
+    .map(([wineId, s]) => ({
+      wineId,
+      count: Math.min(s.inStock, s.inStock + s.pending - (placed.get(wineId)?.length ?? 0)),
+    }))
+    .filter((u) => u.count > 0);
 }
 
 /**

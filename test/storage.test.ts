@@ -19,6 +19,7 @@ import {
   saveFridge,
   saveRack,
   standingProblems,
+  unassignedBottles,
   StorageError,
   type Rack,
   type Storage,
@@ -492,5 +493,53 @@ describe('standingProblems and placesOfWine', () => {
       { kind: 'rack', rack: 'rack-a', column: 1, position: 1 },
       { kind: 'rack', rack: 'rack-a', column: 1, position: 2 },
     ]);
+  });
+});
+
+describe('unassigned bottles', () => {
+  const placedOne = storage([{ wineId: '100', rack: 'rack-a', column: 1, position: 1 }]);
+
+  test('counts bottles in stock that have no place', () => {
+    const wines = [
+      { id: '100', inStock: 3, pending: 0 }, // 1 placed, 2 waiting
+      { id: '200', inStock: 1, pending: 0 }, // none placed
+      { id: '300', inStock: 0, pending: 6 }, // only on order: not here yet
+    ];
+    assert.deepEqual(unassignedBottles(placedOne, wines), [
+      { wineId: '100', count: 2 },
+      { wineId: '200', count: 1 },
+    ]);
+  });
+
+  test('placements in bond use up bottles on order first', () => {
+    // 6 en primeur in bond, plus 1 arrived and in stock with no place.
+    const inBond: Storage = {
+      ...storage(),
+      bonds: [{ id: 'bond-lw', name: 'L&W' }],
+      bondPlacements: Array.from({ length: 6 }, () => ({ wineId: '100', bond: 'bond-lw' })),
+    };
+    assert.deepEqual(unassignedBottles(inBond, [{ id: '100', inStock: 1, pending: 6 }]), [{ wineId: '100', count: 1 }]);
+  });
+
+  test('an unassigned bottle takes an empty slot, or swaps out the bottle in a filled one', () => {
+    const placed = moveBottle(placedOne, { from: { kind: 'unassigned', wineId: '200' }, to: { kind: 'rack', rack: 'rack-a', column: 2, position: 1 } });
+    assert.equal(placed.placements.length, 2);
+    const swapped = moveBottle(placedOne, { from: { kind: 'unassigned', wineId: '200' }, to: { kind: 'rack', rack: 'rack-a', column: 1, position: 1 } });
+    assert.deepEqual(swapped.placements.map((p) => p.wineId), ['200'], '100 is the one unassigned now');
+  });
+
+  test('an unassigned bottle needs room on a fridge shelf', () => {
+    const full: Storage = {
+      ...withFridge(1, 1), // Top shelf holds 2, and has 2
+    };
+    assert.throws(
+      () => moveBottle(full, { from: { kind: 'unassigned', wineId: '999' }, to: { kind: 'fridge', fridge: 'fridge-l', shelf: 1 } }),
+      /is full/,
+    );
+    const swapped = moveBottle(full, {
+      from: { kind: 'unassigned', wineId: '999' },
+      to: { kind: 'fridge', fridge: 'fridge-l', shelf: 1, wineId: '100' },
+    });
+    assert.deepEqual(swapped.fridgePlacements.map((p) => p.wineId).sort(), ['101', '999']);
   });
 });

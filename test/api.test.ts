@@ -702,3 +702,24 @@ describe('drunk bottles still placed', () => {
     assert.deepEqual(removed.body.placements, []);
   });
 });
+
+describe('placing an unassigned bottle', () => {
+  test('places one that is waiting, and refuses a wine with none waiting', async () => {
+    const dataDir = await newDataDir();
+    await writeFile(filePath(dataDir), csv, 'utf8'); // Batailley (1) x6 and Chapel Down (2) x1, none placed
+    await writeFile(
+      join(dataDir, 'storage.json'),
+      JSON.stringify({ racks: [{ id: 'rack-a', name: 'Wine rack', columns: 2, rows: 2 }] }),
+      'utf8',
+    );
+    const api = createApi({ dataDir });
+    const slot = (column: number) => ({ kind: 'rack', rack: 'rack-a', column, position: 1 });
+    const placed = await call(api, 'POST', '/api/storage/move', { from: { kind: 'unassigned', wineId: '2' }, to: slot(1) });
+    assert.equal(placed.status, 200);
+    assert.deepEqual(placed.body.placements, [{ wineId: '2', rack: 'rack-a', column: 1, position: 1 }]);
+
+    const again = await call(api, 'POST', '/api/storage/move', { from: { kind: 'unassigned', wineId: '2' }, to: slot(2) });
+    assert.equal(again.status, 400);
+    assert.match(again.body.error, /no bottles waiting for a place/);
+  });
+});

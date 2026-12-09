@@ -80,6 +80,7 @@ import {
   setEnPrimeur,
   STORAGE_FILE,
   StorageError,
+  unassignedBottles,
   type Drunk,
   type Storage,
   type StorageProblem,
@@ -412,7 +413,19 @@ export function createApi(options: ApiOptions) {
 
       if (route === 'POST /api/storage/move') {
         const input = await readJson(req);
-        return send(res, 200, await editStorage((storage) => moveBottle(storage, input)));
+        // Placing an unassigned bottle needs the stock, which storage alone doesn't know.
+        const from = (input as { from?: { kind?: unknown; wineId?: unknown } } | null)?.from;
+        const stock = from?.kind === 'unassigned' ? (await readCellar()).wines : null;
+        return send(
+          res,
+          200,
+          await editStorage((storage) => {
+            if (stock && !unassignedBottles(storage, stock).some((u) => u.wineId === from?.wineId)) {
+              throw new StorageError("That wine has no bottles waiting for a place: they're all placed already.");
+            }
+            return moveBottle(storage, input);
+          }),
+        );
       }
 
       const move = /^POST \/api\/storage\/racks\/([\w-]{1,64})\/move$/.exec(route);

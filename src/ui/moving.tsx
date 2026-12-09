@@ -12,7 +12,7 @@
  */
 import { createContext, useContext, useEffect, useState, type DragEvent, type ReactNode } from 'react';
 
-import type { Drunk, Place, RemovablePlace } from '../storage.ts';
+import type { Drunk, MoveFrom, Place, RemovablePlace } from '../storage.ts';
 
 /** The drag carries where the bottle came from, so a drop knows what to move. */
 const DRAG_TYPE = 'application/x-wine-place';
@@ -30,16 +30,19 @@ export function describeFlag(flag: Flag): string {
   return flag.drunk.lastDate ? `drunk ${shortDate(flag.drunk.lastDate)}` : 'drunk';
 }
 
+/** Anywhere a bottle can be picked up from: storage, or the unassigned card. */
+type PickPlace = RemovablePlace | { kind: 'unassigned'; wineId: string };
+
 /** A bottle picked up. `key` tells apart identical bottles on one shelf. */
 export type Picked = {
-  place: RemovablePlace;
+  place: PickPlace;
   key: string;
   name: string;
   from: string;
   flag?: Flag;
 };
 
-type Target = { place: RemovablePlace; key: string; filled: boolean; name: string; from: string; flag?: Flag };
+type Target = { place: PickPlace; key: string; filled: boolean; name: string; from: string; flag?: Flag };
 
 type Moving = {
   picked: Picked | null;
@@ -83,7 +86,7 @@ export function MovingProvider({
   children,
 }: {
   flags: ReadonlyMap<string, Flag>;
-  onMove: (from: Place, to: Place) => Promise<void>;
+  onMove: (from: MoveFrom, to: Place) => Promise<void>;
   onRemove: (places: RemovablePlace[]) => Promise<void>;
   children: ReactNode;
 }) {
@@ -131,9 +134,12 @@ export function MovingProvider({
     click: (target) => {
       if (busy) return;
       if (picked) {
-        // A bottle in bond can only be cleared, not moved: anywhere else just puts it down.
-        if (picked.key === target.key || picked.place.kind === 'bond' || target.place.kind === 'bond') setPicked(null);
-        else void run(() => onMove(picked.place as Place, target.place as Place));
+        // A bottle in bond can only be cleared, not moved; and nothing goes back to the unassigned
+        // card by clicking. Either of those just puts the bottle down.
+        const to = target.place;
+        if (picked.key === target.key || picked.place.kind === 'bond' || to.kind === 'bond' || to.kind === 'unassigned') {
+          setPicked(null);
+        } else void run(() => onMove(picked.place as MoveFrom, to));
       } else if (target.filled) {
         setPicked(target);
         setError(null);
@@ -165,7 +171,7 @@ export function MovingProvider({
       onDrop: (event) => {
         event.preventDefault();
         event.stopPropagation();
-        const from = JSON.parse(event.dataTransfer.getData(DRAG_TYPE) || 'null') as Place | null;
+        const from = JSON.parse(event.dataTransfer.getData(DRAG_TYPE) || 'null') as MoveFrom | null;
         if (from) void run(() => onMove(from, place));
         else setOver(null);
       },
@@ -195,7 +201,7 @@ export function MovingStatus() {
       {picked.flag ? (
         <>
           {picked.name}, {picked.from}: <strong>{describeFlag(picked.flag)}</strong>.{' '}
-          <button type="button" className="link" data-move-target onClick={() => void remove([picked.place])}>
+          <button type="button" className="link" data-move-target onClick={() => void remove([picked.place as RemovablePlace])}>
             {inBond ? 'Take it out of bond' : 'Clear this slot'}
           </button>
           {inBond ? ', or press Esc.' : ', or click where it should go instead. Esc cancels.'}
