@@ -14,9 +14,14 @@ type Props<T> = {
   columns: Column<T>[];
   rowKey: (row: T) => string;
   initialSort: Sort;
+  /**
+   * Called when a row is clicked, as for a pop-up: the row then stays
+   * highlighted, rather than a second click clearing it.
+   */
+  onRowClick?: (row: T) => void;
 };
 
-export function DataTable<T>({ rows, columns, rowKey, initialSort }: Props<T>) {
+export function DataTable<T>({ rows, columns, rowKey, initialSort, onRowClick }: Props<T>) {
   const [sort, setSort] = useState<Sort>(initialSort);
   /**
    * The row clicked to keep it highlighted, by key so it survives a re-sort.
@@ -28,16 +33,24 @@ export function DataTable<T>({ rows, columns, rowKey, initialSort }: Props<T>) {
   useEffect(() => {
     if (selected === null) return;
     const clearOutside = (event: MouseEvent) => {
-      if (!tableRef.current?.contains(event.target as Node)) setSelected(null);
+      const target = event.target as Element;
+      // A click in a pop-up opened from the row isn't a click away from it.
+      if (target.closest?.('dialog')) return;
+      if (!tableRef.current?.contains(target)) setSelected(null);
     };
     document.addEventListener('click', clearOutside);
     return () => document.removeEventListener('click', clearOutside);
   }, [selected]);
 
-  const select = (key: string) => {
+  const select = (key: string, row: T) => {
     // A drag to copy some text isn't a click on the row.
     if (window.getSelection()?.toString()) return;
-    setSelected((current) => (current === key ? null : key));
+    if (onRowClick) {
+      setSelected(key);
+      onRowClick(row);
+    } else {
+      setSelected((current) => (current === key ? null : key));
+    }
   };
 
   const sorted = useMemo(() => {
@@ -83,7 +96,7 @@ export function DataTable<T>({ rows, columns, rowKey, initialSort }: Props<T>) {
               key={key}
               className={isSelected ? 'selected' : undefined}
               aria-selected={isSelected}
-              onClick={() => select(key)}
+              onClick={() => select(key, row)}
             >
               {columns.map((column) => (
                 <td

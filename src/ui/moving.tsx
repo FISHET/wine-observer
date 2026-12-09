@@ -42,7 +42,8 @@ export type Picked = {
   flag?: Flag;
 };
 
-type Target = { place: PickPlace; key: string; filled: boolean; name: string; from: string; flag?: Flag };
+/** A bottle or place that was clicked; `wineId` names the bottle's wine (none for an empty place). */
+export type Target = { wineId?: string; place: PickPlace; key: string; filled: boolean; name: string; from: string; flag?: Flag };
 
 type Moving = {
   picked: Picked | null;
@@ -50,8 +51,13 @@ type Moving = {
   error: string | null;
   /** Flagged wines, by iWine. */
   flags: ReadonlyMap<string, Flag>;
-  /** A click on a bottle or a place: picks it up, puts the picked one down there, or cancels. */
+  /**
+   * A click on a bottle or a place: with a bottle in hand, puts it down there
+   * (or cancels); otherwise a bottle opens its pop-up, where Move picks it up.
+   */
   click: (target: Target) => void;
+  /** Picks a bottle up to move, as the pop-up's Move button does. */
+  pick: (target: Target) => void;
   /** Takes bottles out of storage; used to clear drunk ones. */
   remove: (places: RemovablePlace[]) => Promise<void>;
   /** Props that make an element a drag source for `bottle`. */
@@ -72,6 +78,11 @@ type Moving = {
 
 const MovingContext = createContext<Moving | null>(null);
 
+/** The move context, or null outside one. */
+export function useMovingIfAny(): Moving | null {
+  return useContext(MovingContext);
+}
+
 export function useMoving(): Moving {
   const moving = useContext(MovingContext);
   if (!moving) throw new Error('useMoving needs a MovingProvider');
@@ -81,11 +92,14 @@ export function useMoving(): Moving {
 /** Holds the picked-up bottle for every card inside it, and sends each move or removal. */
 export function MovingProvider({
   flags,
+  onInspect,
   onMove,
   onRemove,
   children,
 }: {
   flags: ReadonlyMap<string, Flag>;
+  /** Opens the pop-up for a clicked bottle. */
+  onInspect: (target: Target) => void;
   onMove: (from: MoveFrom, to: Place) => Promise<void>;
   onRemove: (places: RemovablePlace[]) => Promise<void>;
   children: ReactNode;
@@ -141,9 +155,12 @@ export function MovingProvider({
           setPicked(null);
         } else void run(() => onMove(picked.place as MoveFrom, to));
       } else if (target.filled) {
-        setPicked(target);
-        setError(null);
+        onInspect(target);
       }
+    },
+    pick: (target) => {
+      setPicked(target);
+      setError(null);
     },
     remove: (places) => run(() => onRemove(places)),
     dragFrom: (bottle) => ({

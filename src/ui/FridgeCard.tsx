@@ -132,7 +132,7 @@ export function FridgeCard({
                       aria-label={`${from}, ${name}`}
                       aria-pressed={isPicked}
                       disabled={moving.busy}
-                      onClick={() => moving.click({ place, key, filled: true, name, from, flag })}
+                      onClick={() => moving.click({ wineId: placement.wineId, place, key, filled: true, name, from, flag })}
                       {...moving.dragFrom({ place, key, name, from, flag })}
                       {...moving.dropOn(place, key)}
                     />

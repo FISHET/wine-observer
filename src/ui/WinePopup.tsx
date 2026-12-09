@@ -1,0 +1,128 @@
+import { useEffect, useRef } from 'react';
+
+import type { RemovablePlace } from '../storage.ts';
+import type { Wine } from '../wine.ts';
+import { popupLines } from '../winePopup.ts';
+import { Flag } from './Flag.tsx';
+import { describeFlag, useMovingIfAny, type Target } from './moving.tsx';
+import { slotColour } from './storageDisplay.tsx';
+
+/**
+ * A wine's details, opened by clicking a bottle on a card or a row in the
+ * table: its style (as the colour circle) and country flag, then producer,
+ * wine and vintage, grape, drinking window and value. Opened from a bottle,
+ * it says where that bottle is and offers what can be done with it: move it,
+ * or clear it if CellarTracker has it as drunk.
+ *
+ * A native modal dialog, so Esc, focus and the backdrop come with it; a
+ * click outside it closes it too.
+ */
+export function WinePopup({
+  wine,
+  target,
+  onClose,
+}: {
+  /** Undefined for a wine drunk out of the cellar list: what's known comes from its consumed record. */
+  wine: Wine | undefined;
+  /** The bottle clicked, when it was a bottle rather than a table row. */
+  target?: Target;
+  onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  // None when opened from the table on a page with no storage yet.
+  const moving = useMovingIfAny();
+  const flag = target?.flag;
+
+  // Opened once mounted. No close() on cleanup: taking the element away closes it, and a
+  // close() there would fire onClose, which React's double-run of effects in development
+  // turns into the pop-up shutting the moment it opens.
+  useEffect(() => {
+    const element = dialog.current;
+    if (element && !element.open) element.showModal();
+  }, []);
+
+  const style = wine?.style ?? (flag?.kind === 'drunk' ? flag.drunk.style : '');
+  const lines = wine ? popupLines(wine) : null;
+  const place = target?.place;
+  const canMove = place && place.kind !== 'bond';
+  const canClear = flag && place && place.kind !== 'unassigned';
+
+  return (
+    <dialog
+      ref={dialog}
+      className="wine-popup"
+      aria-label={wine ? `${lines!.producer} ${lines!.wine}` : (target?.name ?? 'Wine')}
+      onClose={onClose}
+      // The dialog element itself is only hit outside its content box: that's the backdrop.
+      onClick={(event) => event.target === dialog.current && onClose()}
+    >
+      <div className="wine-popup-head">
+        <span className="wine-popup-style">
+          <span className="pie-swatch round" style={{ background: slotColour({ style }) }} aria-hidden="true" />
+          <span className="visually-hidden">{style || 'Style not known'}</span>
+          {wine && <Flag country={wine.country} />}
+        </span>
+        <button type="button" className="wine-popup-close" onClick={onClose} aria-label="Close" title="Close">
+          ×
+        </button>
+      </div>
+
+      {lines ? (
+        <>
+          <p className="wine-popup-producer">{lines.producer}</p>
+          <p className="wine-popup-wine">
+            {lines.wine}
+            {lines.size && <span className="size-tag">{lines.size}</span>}
+          </p>
+          <p>{lines.grape}</p>
+          <p>{lines.drink}</p>
+          <p>{lines.value}</p>
+        </>
+      ) : (
+        <p className="wine-popup-wine">{target?.name ?? 'This wine'} is no longer in the cellar list.</p>
+      )}
+
+      {target && moving && (
+        <div className="wine-popup-bottle">
+          <p className="stat-note">
+            This bottle: {target.from}
+            {flag && (
+              <>
+                {' · '}
+                <strong>{describeFlag(flag)}</strong>
+              </>
+            )}
+          </p>
+          <div className="wine-popup-actions">
+            {canMove && (
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  moving.pick(target);
+                  onClose();
+                }}
+              >
+                Move this bottle
+              </button>
+            )}
+            {canClear && (
+              <button
+                type="button"
+                className="link"
+                disabled={moving.busy}
+                onClick={() => {
+                  void moving.remove([place as RemovablePlace]);
+                  onClose();
+                }}
+              >
+                {place.kind === 'bond' ? 'Take it out of bond' : 'Clear this slot'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </dialog>
+  );
+}
+

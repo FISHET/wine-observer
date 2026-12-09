@@ -23,10 +23,11 @@ import { CollectionCard } from './CollectionCard.tsx';
 import { DataTable } from './DataTable.tsx';
 import { FridgeCard, FridgeEditor } from './FridgeCard.tsx';
 import { DrunkNotice, flagsOf } from './DrunkNotice.tsx';
-import { MovingProvider, MovingStatus } from './moving.tsx';
+import { MovingProvider, MovingStatus, type Target } from './moving.tsx';
 import { RackCard, RackEditor } from './RackCard.tsx';
 import { SyncedLayout } from './SyncedLayout.tsx';
 import { UNASSIGNED_ID, UnassignedCard } from './UnassignedCard.tsx';
+import { WinePopup } from './WinePopup.tsx';
 import { Notice } from './Notice.tsx';
 import { useSynced } from './useSynced.ts';
 
@@ -109,6 +110,13 @@ export function CellarPage() {
     [cellar, storage],
   );
   const flags = useMemo(() => flagsOf(problems), [problems]);
+
+  /** The wine whose pop-up is open, and the bottle clicked to open it, if it was a bottle. */
+  const [popup, setPopup] = useState<{ wineId: string; wine?: Wine; target?: Target } | null>(null);
+  const inspect = (target: Target) => target.wineId && setPopup({ wineId: target.wineId, target });
+  const popupElement = popup && (
+    <WinePopup wine={popup.wine ?? wines.get(popup.wineId)} target={popup.target} onClose={() => setPopup(null)} />
+  );
   // Bottles in stock with no place yet; worked out here, so a move updates it at once.
   const unassigned = useMemo(
     () => (storage && cellar ? unassignedBottles(storage, cellar.wines) : []),
@@ -214,7 +222,9 @@ export function CellarPage() {
       )}
 
       {storage && (
-        <MovingProvider flags={flags} onMove={moveBottle} onRemove={removeBottles}>
+        <MovingProvider flags={flags} onInspect={inspect} onMove={moveBottle} onRemove={removeBottles}>
+          {/* Inside the move context, so a bottle's pop-up can move or clear it. */}
+          {popupElement}
           <DrunkNotice problems={problems} storage={storage} wines={wines} />
           <div className="racks">
             <MovingStatus />
@@ -325,8 +335,11 @@ export function CellarPage() {
           columns={tableColumns}
           rowKey={(w) => `${w.id}-${w.size}-${w.vintage ?? 'NV'}`}
           initialSort={{ key: 'producer', direction: 'asc' }}
+          onRowClick={(wine) => setPopup({ wineId: wine.id, wine })}
         />
       )}
+      {/* With no storage yet there's no move context: a row's pop-up opens here instead. */}
+      {!storage && popupElement}
     </SyncedLayout>
   );
 }

@@ -82,7 +82,7 @@ export function RackCard({
           aria-label={`${columnName(rack, column)}, ${label}`}
           aria-pressed={isPicked}
           disabled={moving.busy}
-          onClick={() => moving.click({ place, key, filled: !!placement, name, from, flag })}
+          onClick={() => moving.click({ wineId: placement?.wineId, place, key, filled: !!placement, name, from, flag })}
           {...(placement ? moving.dragFrom({ place, key, name, from, flag }) : {})}
           {...moving.dropOn(place, key)}
         />,
