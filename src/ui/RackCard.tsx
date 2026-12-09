@@ -10,7 +10,7 @@ import {
   type RackInput,
 } from '../storage.ts';
 import type { Wine } from '../wine.ts';
-import { useMoving } from './moving.tsx';
+import { describeFlag, useMoving } from './moving.tsx';
 import { describeWine, slotColour, StyleLegend } from './storageDisplay.tsx';
 
 export type SaveRack = (id: string, input: RackInput) => Promise<void>;
@@ -48,17 +48,24 @@ export function RackCard({
       const key = `rack|${rack.id}|${column}|${position}`;
       const placement = bySlot.get(`${column}|${position}`);
       const wine = placement && wines.get(placement.wineId);
-      const name = placement ? (wine ? describeWine(wine) : `iWine ${placement.wineId}`) : '';
+      const flag = placement && moving.flags.get(placement.wineId);
+      // A drunk wine has left the cellar list, so its name comes from the consumed record.
+      const name = placement
+        ? wine
+          ? describeWine(wine)
+          : flag?.kind === 'drunk'
+            ? flag.drunk.name
+            : `iWine ${placement.wineId}`
+        : '';
       const from = `${rack.name} · ${columnName(rack, column)} · pos ${position}`;
       // The column is labelled above the grid, so the tooltip needs only the position.
-      const label = placement
-        ? `${position} - ${wine ? describeWine(wine) : `Not in stock (iWine ${placement.wineId})`}`
-        : `${position} - Free`;
+      const label = placement ? `${position} - ${name}${flag ? ` · ${describeFlag(flag)}` : ''}` : `${position} - Free`;
       const isPicked = moving.picked?.key === key;
       const classes = [
         'slot',
         placement && 'filled',
-        placement && !wine && 'unknown',
+        flag?.kind === 'drunk' && 'drunk',
+        placement && !wine && flag?.kind !== 'drunk' && 'unknown',
         isPicked && 'picked',
         moving.over === key && 'drop-target',
         moving.picked && !isPicked && 'can-drop',
@@ -70,13 +77,13 @@ export function RackCard({
           type="button"
           data-move-target
           className={classes.join(' ')}
-          style={placement ? { background: slotColour(wine) } : undefined}
+          style={placement ? { background: slotColour(wine ?? (flag?.kind === 'drunk' ? flag.drunk : undefined)) } : undefined}
           title={label}
           aria-label={`${columnName(rack, column)}, ${label}`}
           aria-pressed={isPicked}
           disabled={moving.busy}
-          onClick={() => moving.click({ place, key, filled: !!placement, name, from })}
-          {...(placement ? moving.dragFrom({ place, key, name, from }) : {})}
+          onClick={() => moving.click({ place, key, filled: !!placement, name, from, flag })}
+          {...(placement ? moving.dragFrom({ place, key, name, from, flag }) : {})}
           {...moving.dropOn(place, key)}
         />,
       );
