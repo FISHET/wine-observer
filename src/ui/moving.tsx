@@ -246,19 +246,21 @@ export function MovingProvider({
   return <MovingContext.Provider value={value}>{children}</MovingContext.Provider>;
 }
 
-/** What's happening, for the line above the cards: the bottle in hand, a save, or what went wrong. */
+/** How to move bottles, for the Cellar page's help tooltip. */
+export const MOVE_HELP =
+  'Drag a bottle to another slot or shelf, on any rack or fridge, or click it and then click where it should go. ' +
+  'Dropping on a bottle swaps the two.';
+
+/**
+ * What's happening, for the line above the cards: the bottle in hand, a save,
+ * or what went wrong. Empty (but still a live region) when nothing is moving;
+ * the how-to is in the help tooltip by "Show in bond".
+ */
 export function MovingStatus() {
   const { picked, busy, error, remove } = useMoving();
   if (error) return <p className="rack-hint moving-status rack-error" aria-live="polite">{error}</p>;
   if (busy) return <p className="rack-hint moving-status" aria-live="polite">Saving…</p>;
-  if (!picked) {
-    return (
-      <p className="rack-hint moving-status" aria-live="polite">
-        Drag a bottle to another slot or shelf, on any rack or fridge, or click it and then click where it should
-        go. Dropping on a bottle swaps the two.
-      </p>
-    );
-  }
+  if (!picked) return <p className="rack-hint moving-status" aria-live="polite" />;
 
   const inBond = picked.place.kind === 'bond';
   return (

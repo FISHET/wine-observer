@@ -18,7 +18,8 @@ import { BondAddDialog, type BondAdd } from './BondAddDialog.tsx';
 import { BondCard, BondEditor } from './BondCard.tsx';
 import { FridgeCard, FridgeEditor } from './FridgeCard.tsx';
 import { DrunkNotice, flagsOf } from './DrunkNotice.tsx';
-import { MovingProvider, MovingStatus, type Target } from './moving.tsx';
+import { HelpTip } from './HelpTip.tsx';
+import { MOVE_HELP, MovingProvider, MovingStatus, type Target } from './moving.tsx';
 import { RackCard, RackEditor } from './RackCard.tsx';
 import { StyleLegend } from './storageDisplay.tsx';
 import { SyncedLayout } from './SyncedLayout.tsx';
@@ -201,7 +202,14 @@ export function CellarPage() {
           No cellar data yet. Hit <strong>Sync</strong> to pull it from CellarTracker.
         </>
       }
-      options={<ShowBondOption storage={storage} showBond={showBond} onChange={setShowBond} />}
+      options={
+        storage && (
+          <>
+            <HelpTip label="How to move bottles">{MOVE_HELP}</HelpTip>
+            <ShowBondOption storage={storage} showBond={showBond} onChange={setShowBond} />
+          </>
+        )
+      }
     >
       {fresh.length > 0 && (
         <Notice key={fresh.map((u) => `${u.wineId}x${u.count}`).join()} onDismiss={markSeen}>
