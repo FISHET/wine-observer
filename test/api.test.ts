@@ -724,6 +724,34 @@ describe('placing an unassigned bottle', () => {
   });
 });
 
+describe('POST /api/storage/bonds/:id/add', () => {
+  test('puts waiting bottles in bond as a case, and refuses more than are waiting', async () => {
+    const dataDir = await newDataDir();
+    await writeFile(filePath(dataDir), csv, 'utf8'); // Batailley (1) x6 and Chapel Down (2) x1, none placed
+    await writeFile(join(dataDir, 'storage.json'), JSON.stringify({ bonds: [{ id: 'bond-lw', name: 'L&W' }] }), 'utf8');
+    const api = createApi({ dataDir });
+
+    const tooMany = await call(api, 'POST', '/api/storage/bonds/bond-lw/add', { wineId: '2', count: 3 });
+    assert.equal(tooMany.status, 400);
+    assert.match(tooMany.body.error, /Only 1 bottle is waiting/);
+
+    const added = await call(api, 'POST', '/api/storage/bonds/bond-lw/add', {
+      wineId: '1',
+      count: 6,
+      asCase: true,
+      enPrimeur: true,
+      expected: null,
+    });
+    assert.equal(added.status, 200);
+    assert.equal(added.body.bondPlacements.length, 6);
+    assert.ok(added.body.bondPlacements.every((p: { case?: string }) => p.case === 'case-1'));
+    assert.deepEqual(added.body.enPrimeur, [{ bond: 'bond-lw', wineId: '1', expected: null }]);
+
+    const again = await call(api, 'POST', '/api/storage/bonds/bond-lw/add', { wineId: '1', count: 1 });
+    assert.match(again.body.error, /no bottles waiting/);
+  });
+});
+
 describe('POST /api/storage/bonds/:id/cases/:caseId/split', () => {
   test('splits a case into bottles', async () => {
     const dataDir = await newDataDir();

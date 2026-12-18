@@ -21,6 +21,8 @@
  *                                  with { expected: "Spring 2027" | null }
  *   DELETE /api/storage/bonds/:id/en-primeur/:wineId  mark it arrived
  *   POST /api/storage/bonds/:id/cases/:caseId/split  split a case in bond into its bottles
+ *   POST /api/storage/bonds/:id/add  put unplaced bottles in bond: { wineId, count,
+ *                                  asCase, enPrimeur, expected }
  *   POST /api/storage/remove       take bottles out of storage, as when drunk:
  *                                  { places: [...] }, rack, fridge or bond places
  *   POST /api/storage/move         move a bottle between rack slots and fridge shelves:
@@ -67,6 +69,7 @@ import {
   type Syncer,
 } from './sync.ts';
 import {
+  addToBond,
   clearEnPrimeur,
   EMPTY_STORAGE,
   moveBottle,
@@ -412,6 +415,30 @@ export function createApi(options: ApiOptions) {
       if (split) {
         const [, bondId, caseId] = split as unknown as [string, string, string];
         return send(res, 200, await editStorage((storage) => splitCase(storage, bondId, caseId)));
+      }
+
+      const add = /^POST \/api\/storage\/bonds\/([\w-]{1,64})\/add$/.exec(route);
+      if (add) {
+        const bondId = add[1]!;
+        const input = await readJson(req);
+        const { wineId, count } = (input ?? {}) as { wineId?: unknown; count?: unknown };
+        // Only bottles waiting for a place can go in: the stock says how many there are.
+        const stock = (await readCellar()).wines;
+        return send(
+          res,
+          200,
+          await editStorage((storage) => {
+            const waiting = unassignedBottles(storage, stock).find((u) => u.wineId === wineId)?.count ?? 0;
+            if (typeof count === 'number' && count > waiting) {
+              throw new StorageError(
+                waiting === 0
+                  ? "That wine has no bottles waiting for a place: they're all placed already."
+                  : `Only ${waiting} ${waiting === 1 ? 'bottle is' : 'bottles are'} waiting for a place.`,
+              );
+            }
+            return addToBond(storage, bondId, input);
+          }),
+        );
       }
 
       if (route === 'POST /api/storage/remove') {

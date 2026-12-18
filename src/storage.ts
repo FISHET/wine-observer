@@ -613,13 +613,18 @@ function placeUnassigned(storage: Storage, wineId: string, to: Place): Storage {
 /** Where a move can start: a rack slot, a fridge shelf, or the bottles still waiting for a place. */
 export type MoveFrom = Place | { kind: 'unassigned'; wineId: string };
 
-/** A wine with bottles in stock that aren't placed anywhere. */
-export type Unassigned = { wineId: string; count: number };
+/**
+ * A wine with bottles, in stock or on order, that aren't placed anywhere.
+ * `onOrder` of the `count` are on order: en primeur, say, that wants a place
+ * in bond.
+ */
+export type Unassigned = { wineId: string; count: number; onOrder: number };
 
 /**
- * Bottles in stock with no place: a wine's stock less its placements, where
- * placements first use up any bottles on order (en primeur sits in bond
- * before it's in stock). Wines only on order don't count: they aren't here.
+ * Bottles held, in stock or on order, with no place: a wine's bottles less
+ * its placements. Placements use up the bottles on order first, as en primeur
+ * sits in bond before it's in stock, so what's left on order is what's
+ * still to be put in bond.
  */
 export function unassignedBottles(
   storage: Storage,
@@ -632,11 +637,52 @@ export function unassignedBottles(
     stock.set(w.id, { inStock: s.inStock + w.inStock, pending: s.pending + w.pending });
   }
   return [...stock]
-    .map(([wineId, s]) => ({
-      wineId,
-      count: Math.min(s.inStock, s.inStock + s.pending - (placed.get(wineId)?.length ?? 0)),
-    }))
+    .map(([wineId, s]) => {
+      const n = placed.get(wineId)?.length ?? 0;
+      const count = s.inStock + s.pending - n;
+      return { wineId, count, onOrder: Math.min(count, Math.max(0, s.pending - n)) };
+    })
     .filter((u) => u.count > 0);
+}
+
+/** The most bottles added to bond at once: a few cases' worth, enough to stop a typo. */
+export const MAX_BOND_ADD = 60;
+
+/**
+ * Puts unplaced bottles of a wine into a bond account: { wineId, count,
+ * asCase, enPrimeur, expected }. As a case, the count must be a case size and
+ * the bottles share a new case id. En primeur marks the wine in that account,
+ * with its expected release if given (an existing date is kept when none is).
+ * Whether the wine has that many bottles waiting is for the caller, which
+ * knows the stock.
+ */
+export function addToBond(storage: Storage, bondId: string, input: unknown): Storage {
+  const bond = storage.bonds.find((b) => b.id === bondId);
+  if (!bond) failWith(`There's no bond account "${bondId}".`);
+  if (!isObject(input)) failWith('Send the bottles as { wineId, count, asCase, enPrimeur }.');
+  const { wineId, count, asCase = false, enPrimeur = false, expected = null } = input;
+  if (typeof wineId !== 'string' || !/^\w{1,32}$/.test(wineId)) failWith('wineId should be an iWine.');
+  if (!isWhole(count, 1, MAX_BOND_ADD)) failWith(`Add 1 to ${MAX_BOND_ADD} bottles at a time.`);
+  if (typeof asCase !== 'boolean' || typeof enPrimeur !== 'boolean') failWith('asCase and enPrimeur should be true or false.');
+  if (asCase && !CASE_SIZES.includes(count)) {
+    failWith(`A case holds ${CASE_SIZES.join(', ').replace(/, (\d+)$/, ' or $1')} bottles, not ${count}.`);
+  }
+
+  const caseId = asCase ? nextCaseId(storage) : undefined;
+  const added: BondPlacement[] = Array.from({ length: count }, () =>
+    caseId === undefined ? { wineId, bond: bondId } : { wineId, bond: bondId, case: caseId },
+  );
+  const next: Storage = { ...storage, bondPlacements: [...storage.bondPlacements, ...added] };
+  if (!enPrimeur) return next;
+
+  const current = storage.enPrimeur.find((e) => e.bond === bondId && e.wineId === wineId);
+  return setEnPrimeur(next, bondId, wineId, { expected: expected ?? current?.expected ?? null });
+}
+
+/** "case-9": one past the highest "case-N" in use, so ids stay short and readable. */
+function nextCaseId(storage: Storage): string {
+  const used = storage.bondPlacements.flatMap((p) => /^case-(\d+)$/.exec(p.case ?? '')?.[1] ?? []).map(Number);
+  return `case-${Math.max(0, ...used) + 1}`;
 }
 
 /**

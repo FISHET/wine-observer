@@ -22,6 +22,7 @@ import {
   splitCase,
   standingProblems,
   unassignedBottles,
+  addToBond,
   StorageError,
   type Rack,
   type Storage,
@@ -506,18 +507,56 @@ describe('standingProblems and placesOfWine', () => {
   });
 });
 
+describe('addToBond', () => {
+  const withBond: Storage = {
+    ...storage(),
+    bonds: [{ id: 'bond-lw', name: 'L&W' }],
+    bondPlacements: Array.from({ length: 6 }, () => ({ wineId: '100', bond: 'bond-lw', case: 'case-2' })),
+  };
+
+  test('puts a case in, with a new case id, marked en primeur with its date', () => {
+    const added = addToBond(withBond, 'bond-lw', { wineId: '300', count: 6, asCase: true, enPrimeur: true, expected: 'Spring 2028' });
+    const mine = added.bondPlacements.filter((p) => p.wineId === '300');
+    assert.equal(mine.length, 6);
+    assert.ok(mine.every((p) => p.case === 'case-3'), 'one past the highest case in use');
+    assert.deepEqual(added.enPrimeur, [{ bond: 'bond-lw', wineId: '300', expected: 'Spring 2028' }]);
+  });
+
+  test('puts loose bottles in, not en primeur', () => {
+    const added = addToBond(withBond, 'bond-lw', { wineId: '300', count: 2, asCase: false, enPrimeur: false });
+    assert.deepEqual(added.bondPlacements.slice(-2), [
+      { wineId: '300', bond: 'bond-lw' },
+      { wineId: '300', bond: 'bond-lw' },
+    ]);
+    assert.deepEqual(added.enPrimeur, []);
+  });
+
+  test('keeps an en primeur date already set when none is given', () => {
+    const dated = { ...withBond, enPrimeur: [{ bond: 'bond-lw', wineId: '100', expected: 'Autumn 2027' }] };
+    const added = addToBond(dated, 'bond-lw', { wineId: '100', count: 1, enPrimeur: true, expected: null });
+    assert.deepEqual(added.enPrimeur, [{ bond: 'bond-lw', wineId: '100', expected: 'Autumn 2027' }]);
+  });
+
+  test('refuses a case that is not a case size, or a bond that does not exist', () => {
+    assert.throws(() => addToBond(withBond, 'bond-lw', { wineId: '300', count: 5, asCase: true }), /A case holds/);
+    assert.throws(() => addToBond(withBond, 'bond-x', { wineId: '300', count: 1 }), /no bond account/);
+    assert.throws(() => addToBond(withBond, 'bond-lw', { wineId: '300', count: 0 }), /1 to/);
+  });
+});
+
 describe('unassigned bottles', () => {
   const placedOne = storage([{ wineId: '100', rack: 'rack-a', column: 1, position: 1 }]);
 
-  test('counts bottles in stock that have no place', () => {
+  test('counts bottles in stock or on order that have no place', () => {
     const wines = [
       { id: '100', inStock: 3, pending: 0 }, // 1 placed, 2 waiting
       { id: '200', inStock: 1, pending: 0 }, // none placed
-      { id: '300', inStock: 0, pending: 6 }, // only on order: not here yet
+      { id: '300', inStock: 0, pending: 6 }, // en primeur, not yet in bond
     ];
     assert.deepEqual(unassignedBottles(placedOne, wines), [
-      { wineId: '100', count: 2 },
-      { wineId: '200', count: 1 },
+      { wineId: '100', count: 2, onOrder: 0 },
+      { wineId: '200', count: 1, onOrder: 0 },
+      { wineId: '300', count: 6, onOrder: 6 },
     ]);
   });
 
@@ -528,7 +567,9 @@ describe('unassigned bottles', () => {
       bonds: [{ id: 'bond-lw', name: 'L&W' }],
       bondPlacements: Array.from({ length: 6 }, () => ({ wineId: '100', bond: 'bond-lw' })),
     };
-    assert.deepEqual(unassignedBottles(inBond, [{ id: '100', inStock: 1, pending: 6 }]), [{ wineId: '100', count: 1 }]);
+    assert.deepEqual(unassignedBottles(inBond, [{ id: '100', inStock: 1, pending: 6 }]), [
+      { wineId: '100', count: 1, onOrder: 0 },
+    ]);
   });
 
   test('an unassigned bottle takes an empty slot, or swaps out the bottle in a filled one', () => {

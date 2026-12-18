@@ -2,15 +2,16 @@
  * Moving bottles between rack slots and fridge shelves, on any card of the
  * Cellar page: a bottle is dragged, or clicked and then its destination
  * clicked. The picked-up bottle lives here, above the cards, so it can be
- * put down on another card. Bond cards take no part in moves: wine isn't
- * moved in or out of bond this way.
+ * put down on another card. Bond cards take only bottles from the
+ * Unassigned card, which ask how they go in (see BondAddDialog); nothing is
+ * moved out of bond this way.
  *
  * Also here: which placed bottles are flagged, as drunk (CellarTracker's
  * Consumed table has them) or missing (gone from stock with no record), and
  * clearing them. Picking up a flagged bottle offers "Clear this slot"; a
  * flagged bottle in bond can be picked up for that alone.
  */
-import { createContext, useContext, useEffect, useState, type DragEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 
 import type { Drunk, MoveFrom, Place, RemovablePlace } from '../storage.ts';
 
@@ -73,6 +74,13 @@ type Moving = {
     onDragStart: (event: DragEvent) => void;
     onDragEnd: () => void;
   };
+  /** Props that make a bond card take unassigned bottles, dragged or clicked. */
+  dropOnBond: (bondId: string, key: string) => {
+    onDragOver: (event: DragEvent) => void;
+    onDragLeave: () => void;
+    onDrop: (event: DragEvent) => void;
+    onClick: (event: ReactMouseEvent) => void;
+  };
   /** Props that make an element a drop target for `place`. */
   dropOn: (place: Place, key: string) => {
     onDragOver: (event: DragEvent) => void;
@@ -103,6 +111,7 @@ export function MovingProvider({
   onMove,
   onRemove,
   onSplitCase,
+  onAddToBond,
   children,
 }: {
   flags: ReadonlyMap<string, Flag>;
@@ -111,6 +120,8 @@ export function MovingProvider({
   onMove: (from: MoveFrom, to: Place) => Promise<void>;
   onRemove: (places: RemovablePlace[]) => Promise<void>;
   onSplitCase: (bondId: string, caseId: string) => Promise<void>;
+  /** An unassigned wine put down on a bond account: asks how it goes in. */
+  onAddToBond: (wineId: string, bondId: string) => void;
   children: ReactNode;
 }) {
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -160,7 +171,10 @@ export function MovingProvider({
         // A bottle in bond can only be cleared, not moved; and nothing goes back to the unassigned
         // card by clicking. Either of those just puts the bottle down.
         const to = target.place;
-        if (picked.key === target.key || picked.place.kind === 'bond' || to.kind === 'bond' || to.kind === 'unassigned') {
+        if (picked.place.kind === 'unassigned' && to.kind === 'bond') {
+          setPicked(null);
+          onAddToBond(picked.place.wineId, to.bond);
+        } else if (picked.key === target.key || picked.place.kind === 'bond' || to.kind === 'bond' || to.kind === 'unassigned') {
           setPicked(null);
         } else void run(() => onMove(picked.place as MoveFrom, to));
       } else if (target.filled) {
@@ -184,6 +198,30 @@ export function MovingProvider({
       },
       // A drag let go anywhere but a target leaves no ring behind.
       onDragEnd: () => setOver(null),
+    }),
+    dropOnBond: (bondId, key) => ({
+      onDragOver: (event) => {
+        if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        if (over !== key) setOver(key);
+      },
+      onDragLeave: () => setOver((current) => (current === key ? null : current)),
+      onDrop: (event) => {
+        event.preventDefault();
+        setOver(null);
+        const from = JSON.parse(event.dataTransfer.getData(DRAG_TYPE) || 'null') as MoveFrom | null;
+        if (from?.kind === 'unassigned') onAddToBond(from.wineId, bondId);
+        else if (from) setError('Only bottles from Unassigned go into bond here, for now.');
+      },
+      // Clicks on the card's own bottles and cases come through click(), so only the space between counts.
+      onClick: (event) => {
+        if (picked?.place.kind !== 'unassigned') return;
+        if ((event.target as Element).closest('.slot, .bond-case')) return;
+        const wineId = picked.place.wineId;
+        setPicked(null);
+        onAddToBond(wineId, bondId);
+      },
     }),
     dropOn: (place, key) => ({
       onDragOver: (event) => {
@@ -235,7 +273,8 @@ export function MovingStatus() {
         </>
       ) : (
         <>
-          Moving {picked.name} from {picked.from}. Click a free slot or shelf, or a bottle to swap with. Esc cancels.
+          Moving {picked.name} from {picked.from}. Click a free slot or shelf, or a bottle to swap with
+          {picked.place.kind === 'unassigned' && ', or a bond account to put it in bond'}. Esc cancels.
         </>
       )}
     </p>
