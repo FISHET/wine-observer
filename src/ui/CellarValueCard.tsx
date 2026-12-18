@@ -33,9 +33,11 @@ export function BottlesTile({ totals, storage }: { totals: CellarTotals; storage
 
 /**
  * What the bottles in stock are worth, on average and in all, leaving out
- * those with no valuation. Shared by this card and the Cellar page's.
+ * those with no valuation. Shared by this card and the Cellar page's. With
+ * `concealTotal`, the total stays hidden until clicked: this isn't a
+ * bragging app.
  */
-export function ValueTiles({ totals }: { totals: CellarTotals }) {
+export function ValueTiles({ totals, concealTotal = false }: { totals: CellarTotals; concealTotal?: boolean }) {
   return (
     <>
       <StatTile
@@ -50,6 +52,7 @@ export function ValueTiles({ totals }: { totals: CellarTotals }) {
       <StatTile
         label="Total value"
         value={asMoney(totals.value)}
+        concealed={concealTotal}
         note={
           totals.unvaluedBottles > 0
             ? `Excludes ${plural(totals.unvaluedBottles, 'bottle')} with no valuation`
@@ -95,7 +98,7 @@ export function CellarValueCard() {
     <Card title="Your Collection">
       <div className="stat-row">
         <BottlesTile totals={totals} storage={page.storage} />
-        <ValueTiles totals={totals} />
+        <ValueTiles totals={totals} concealTotal />
       </div>
       <BreakdownLists breakdown={held} stylesLabel="Styles in Cellar" />
       <p className="stat-note">By bottles in stock, including any in bond.</p>
