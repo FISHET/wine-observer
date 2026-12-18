@@ -15,7 +15,7 @@ import {
 } from '../storage.ts';
 import type { Wine } from '../wine.ts';
 import { describeFlag, useMoving } from './moving.tsx';
-import { describeWine, slotColour, StyleLegend } from './storageDisplay.tsx';
+import { describeWine, slotColour } from './storageDisplay.tsx';
 
 export type SaveFridge = (id: string, input: FridgeInput) => Promise<void>;
 
@@ -166,8 +166,6 @@ export function FridgeCard({
           );
         })}
       </ol>
-
-      <StyleLegend />
     </section>
   );
 }

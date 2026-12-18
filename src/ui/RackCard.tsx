@@ -13,7 +13,7 @@ import { COUNTRY_NAMES, labelFlag } from '../countries.ts';
 import type { Wine } from '../wine.ts';
 import { Flag } from './Flag.tsx';
 import { describeFlag, useMoving } from './moving.tsx';
-import { describeWine, slotColour, StyleLegend } from './storageDisplay.tsx';
+import { describeWine, slotColour } from './storageDisplay.tsx';
 
 export type SaveRack = (id: string, input: RackInput) => Promise<void>;
 
@@ -131,8 +131,6 @@ export function RackCard({
           {slots}
         </div>
       </div>
-
-      <StyleLegend />
     </section>
   );
 }
