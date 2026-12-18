@@ -55,7 +55,7 @@ export function BondCard({
     const classes = [
       'slot filled',
       flag?.kind === 'drunk' && 'drunk',
-      !wine && flag?.kind !== 'drunk' && 'unknown',
+      (flag?.kind === 'missing' || (!wine && flag?.kind !== 'drunk')) && 'unknown',
       moving.picked?.key === pickKey && 'picked',
     ].filter(Boolean);
     // A click opens the pop-up. Bond takes no moves; a flagged bottle can be taken out from there.

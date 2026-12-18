@@ -65,7 +65,7 @@ export function RackCard({
         'slot',
         placement && 'filled',
         flag?.kind === 'drunk' && 'drunk',
-        placement && !wine && flag?.kind !== 'drunk' && 'unknown',
+        placement && (flag?.kind === 'missing' || (!wine && flag?.kind !== 'drunk')) && 'unknown',
         isPicked && 'picked',
         moving.over === key && 'drop-target',
         moving.picked && !isPicked && 'can-drop',
