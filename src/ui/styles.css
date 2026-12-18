@@ -926,6 +926,16 @@ a {
   min-width: 0;
 }
 
+/* A rack has the page's width to itself; several stack, one per row. */
+.rack-row > .rack-card {
+  flex-basis: 100% !important;
+}
+
+/* Its columns spread out to fill the card, as they stand across a real rack. */
+.rack-row .rack-grid {
+  max-width: none;
+}
+
 /* Enough for a shelf name, a row of about a dozen bottles and the count. */
 .storage-row > .fridge-card {
   flex-basis: 30rem;

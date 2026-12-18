@@ -5,6 +5,7 @@ import { HomePage, NotFoundPage } from './HomePage.tsx';
 import { InventoryPage } from './InventoryPage.tsx';
 import { usePath } from './router.tsx';
 import { ScoresPage } from './ScoresPage.tsx';
+import { StatsPage } from './StatsPage.tsx';
 
 function Page() {
   switch (usePath()) {
@@ -14,6 +15,8 @@ function Page() {
       return <CellarPage />;
     case '/inventory':
       return <InventoryPage />;
+    case '/stats':
+      return <StatsPage />;
     case '/consumed':
       return <ConsumedPage />;
     case '/scores':
