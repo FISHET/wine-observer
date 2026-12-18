@@ -3,6 +3,7 @@ import { ConsumedPage } from './ConsumedPage.tsx';
 import { Footer } from './Footer.tsx';
 import { HomePage, NotFoundPage } from './HomePage.tsx';
 import { InventoryPage } from './InventoryPage.tsx';
+import { MessagesProvider } from './messages.tsx';
 import { usePath } from './router.tsx';
 import { ScoresPage } from './ScoresPage.tsx';
 import { SiteMenu } from './SiteMenu.tsx';
@@ -35,10 +36,10 @@ export function App() {
   const home = usePath() === '/';
 
   return (
-    <>
+    <MessagesProvider>
       {!home && <SiteMenu />}
       <Page />
       <Footer />
-    </>
+    </MessagesProvider>
   );
 }

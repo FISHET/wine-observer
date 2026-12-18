@@ -4,13 +4,55 @@ import { useState, type ReactNode } from 'react';
 import closeIcon from './assets/cancel.svg';
 import { isDismissed, rememberDismissed } from './dismissals.ts';
 
-type Props = {
+/**
+ * Whether a notice has been closed, and how to close it. With `remember`, it
+ * stays closed across reloads while that key stays the same: include what the
+ * notice is about, such as the last sync time, so it shows again once that
+ * changes. Without it, closing lasts until reload, or until the parent gives
+ * the notice a new `key`, as a fresh sync does for its result.
+ */
+export function useDismissed(remember?: string): [boolean, () => void] {
+  // Which key was closed here, so a new `remember` key (after a sync) shows
+  // it again, and closing still works when the browser won't store anything.
+  const key = remember ?? '';
+  const [closedKey, setClosedKey] = useState<string | null>(null);
+  const dismissed = closedKey === key || (remember !== undefined && isDismissed(remember));
+
+  const dismiss = () => {
+    if (remember) rememberDismissed(remember);
+    setClosedKey(key);
+  };
+  return [dismissed, dismiss];
+}
+
+/** A notice's box, with a close button when `onDismiss` is given. */
+export function NoticeBox({
+  error = false,
+  className,
+  onDismiss,
+  children,
+}: {
   error?: boolean;
-  /**
-   * Keeps the notice closed across reloads while this key stays the same.
-   * Include what the notice is about, such as the last sync time, so it
-   * shows again once that changes. Without it, closing lasts until reload.
-   */
+  className?: string;
+  onDismiss?: () => void;
+  children: ReactNode;
+}) {
+  const classes = ['notice', onDismiss && 'dismissible', error && 'error', className].filter(Boolean).join(' ');
+  return (
+    <div className={classes} role={error ? 'alert' : undefined}>
+      <div className="notice-body">{children}</div>
+      {onDismiss && (
+        <button type="button" className="dismiss" onClick={onDismiss} aria-label="Dismiss" title="Dismiss">
+          <img src={closeIcon} alt="" width={16} height={16} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+export type NoticeProps = {
+  error?: boolean;
+  /** Keeps it closed across reloads while this key stays the same: see useDismissed. */
   remember?: string;
   /** Called when the reader closes it, for a notice that tracks what's been seen itself. */
   onDismiss?: () => void;
@@ -18,30 +60,22 @@ type Props = {
 };
 
 /**
- * A notice the reader can close. Without `remember`, it stays closed until
- * the page reloads, or until its parent gives it a new `key`, as a fresh sync
- * does for its result.
+ * A notice on the page itself, that the reader can close: the answer to
+ * something they just did, such as a sync. Anything else goes in Messages
+ * (see messages.tsx).
  */
-export function Notice({ error = false, remember, onDismiss, children }: Props) {
-  // Which key was closed here, so a new `remember` key (after a sync) shows
-  // it again, and closing still works when the browser won't store anything.
-  const key = remember ?? '';
-  const [closedKey, setClosedKey] = useState<string | null>(null);
-  const dismissed = closedKey === key || (remember !== undefined && isDismissed(remember));
+export function Notice({ error = false, remember, onDismiss, children }: NoticeProps) {
+  const [dismissed, dismiss] = useDismissed(remember);
   if (dismissed) return null;
-
-  const dismiss = () => {
-    if (remember) rememberDismissed(remember);
-    setClosedKey(key);
-    onDismiss?.();
-  };
-
   return (
-    <p className={`notice dismissible${error ? ' error' : ''}`} role={error ? 'alert' : undefined}>
-      <span className="notice-body">{children}</span>
-      <button type="button" className="dismiss" onClick={dismiss} aria-label="Dismiss" title="Dismiss">
-        <img src={closeIcon} alt="" width={16} height={16} />
-      </button>
-    </p>
+    <NoticeBox
+      error={error}
+      onDismiss={() => {
+        dismiss();
+        onDismiss?.();
+      }}
+    >
+      {children}
+    </NoticeBox>
   );
 }

@@ -25,7 +25,7 @@ import { StyleLegend } from './storageDisplay.tsx';
 import { SyncedLayout } from './SyncedLayout.tsx';
 import { UNASSIGNED_ID, UnassignedCard } from './UnassignedCard.tsx';
 import { WinePopup } from './WinePopup.tsx';
-import { Notice } from './Notice.tsx';
+import { Message, useMessages } from './messages.tsx';
 import { ShowBondOption, useShowBond } from './ShowBond.tsx';
 import { useSynced } from './useSynced.ts';
 
@@ -171,7 +171,10 @@ export function CellarPage() {
       onClose={() => setBondAdd(null)}
     />
   );
+  const messages = useMessages();
   const showUnassigned = () => {
+    // The link is in the Messages pop-up: close it to show the card.
+    messages?.close();
     markSeen();
     setGoToUnassigned(true);
   };
@@ -212,12 +215,12 @@ export function CellarPage() {
       }
     >
       {fresh.length > 0 && (
-        <Notice key={fresh.map((u) => `${u.wineId}x${u.count}`).join()} onDismiss={markSeen}>
+        <Message key={fresh.map((u) => `${u.wineId}x${u.count}`).join()} onDismiss={markSeen}>
           {freshSummary(fresh, wines)}{' '}
           <button type="button" className="link" onClick={showUnassigned}>
             Show {fresh.length === 1 && fresh[0]!.count === 1 ? 'it' : 'them'}
           </button>
-        </Notice>
+        </Message>
       )}
 
       {storage && (

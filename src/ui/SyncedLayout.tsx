@@ -5,6 +5,7 @@ import type { Table } from '../cellartracker.ts';
 import { outstandingFailures } from '../failures.ts';
 import { pageTitle } from '../pageTitle.ts';
 import { duration, timeAgo } from '../time.ts';
+import { Message } from './messages.tsx';
 import { Notice } from './Notice.tsx';
 import type { SyncedState } from './useSynced.ts';
 
@@ -95,10 +96,10 @@ export function SyncedLayout<Page extends SyncedPage>({
       )}
 
       {failures.length > 0 && lastRun && (
-        <Notice key={`nightly-${lastRun.startedAt}`} remember={`nightly-failure@${lastRun.startedAt}`} error>
+        <Message key={`nightly-${lastRun.startedAt}`} remember={`nightly-failure@${lastRun.startedAt}`} error>
           The automatic sync {timeAgo(new Date(lastRun.startedAt))} failed for{' '}
           {failures.map((f) => f.table).join(' and ')}: {failures[0]!.error}
-        </Notice>
+        </Message>
       )}
 
       {outcome?.status === 'skipped' && !error && (

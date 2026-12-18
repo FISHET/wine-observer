@@ -1,5 +1,6 @@
 import { locationsByWine, placesOfWine, type Storage, type StorageProblem } from '../storage.ts';
 import type { Wine } from '../wine.ts';
+import { Message } from './messages.tsx';
 import { describeFlag, useMoving, type Flag } from './moving.tsx';
 import { describeWine } from './storageDisplay.tsx';
 
@@ -38,9 +39,10 @@ export function DrunkNotice({
   const drunkAll = clearable.filter((p) => p.drunk);
 
   return (
-    <section className="notice storage-notice" aria-label="Bottles to clear">
+    // A message that stays until the bottles are cleared: nothing to dismiss.
+    <Message dismissible={false} className="storage-notice">
       <p>
-        {problems.length === 1 ? 'A bottle is' : 'Some bottles are'} still placed here, but CellarTracker no longer
+        {problems.length === 1 ? 'A bottle is' : 'Some bottles are'} still placed in the cellar, but CellarTracker no longer
         has {problems.length === 1 ? 'it' : 'them'} in stock:
       </p>
       <ul>
@@ -83,6 +85,6 @@ export function DrunkNotice({
           Clear all {drunkAll.length} drunk
         </button>
       )}
-    </section>
+    </Message>
   );
 }
