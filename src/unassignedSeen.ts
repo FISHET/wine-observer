@@ -3,7 +3,10 @@
  * when the reader last looked. The counts seen are kept in the browser; this
  * is the arithmetic, kept pure so it can be tested.
  */
-import type { Unassigned } from './storage.ts';
+import type { Unassigned as WithOrders } from './storage.ts';
+
+/** Only the counts matter here, not how many are on order. */
+type Unassigned = Pick<WithOrders, 'wineId' | 'count'>;
 
 /** Unassigned bottles seen, by iWine. */
 export type Seen = Record<string, number>;

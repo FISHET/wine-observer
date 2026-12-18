@@ -18,6 +18,7 @@ import {
 } from '../storage.ts';
 import { newUnassigned, seenAll, trimSeen, type Seen } from '../unassignedSeen.ts';
 import type { Wine } from '../wine.ts';
+import { BondAddDialog, type BondAdd } from './BondAddDialog.tsx';
 import { BondCard, BondEditor } from './BondCard.tsx';
 import { CollectionCard } from './CollectionCard.tsx';
 import { DataTable } from './DataTable.tsx';
@@ -97,6 +98,10 @@ export function CellarPage() {
   const removeBottles = async (places: RemovablePlace[]) => setSaved(await sendStorage('POST', 'remove', { places }));
   const splitCase = async (bondId: string, caseId: string) =>
     setSaved(await sendStorage('POST', `bonds/${encodeURIComponent(bondId)}/cases/${encodeURIComponent(caseId)}/split`));
+  const addToBond = async (bondId: string, add: BondAdd) =>
+    setSaved(await sendStorage('POST', `bonds/${encodeURIComponent(bondId)}/add`, add));
+  /** An unassigned wine put down on a bond account, being asked how it goes in. */
+  const [bondAdd, setBondAdd] = useState<{ wineId: string; bondId: string } | null>(null);
   const newId = (kind: string) => `${kind}-${Date.now().toString(36)}`;
 
   const wines = useMemo(() => new Map<string, Wine>(cellar?.wines.map((w) => [w.id, w]) ?? []), [cellar]);
@@ -168,6 +173,23 @@ export function CellarPage() {
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     document.getElementById(UNASSIGNED_ID)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
   }, [goToUnassigned]);
+  const waitingForBond = bondAdd && unassigned.find((u) => u.wineId === bondAdd.wineId);
+  const bondForAdd = bondAdd && storage?.bonds.find((b) => b.id === bondAdd.bondId);
+  const bondAddElement = bondAdd && waitingForBond && bondForAdd && (
+    <BondAddDialog
+      key={`${bondAdd.wineId}|${bondAdd.bondId}`}
+      bondName={bondForAdd.name}
+      wineName={(() => {
+        const wine = wines.get(bondAdd.wineId);
+        return wine ? `${wine.wine} ${wine.isNonVintage ? 'NV' : (wine.vintage ?? '')}`.trim() : `iWine ${bondAdd.wineId}`;
+      })()}
+      wineId={bondAdd.wineId}
+      waiting={waitingForBond.count}
+      onOrder={waitingForBond.onOrder}
+      onAdd={(add) => addToBond(bondAdd.bondId, add)}
+      onClose={() => setBondAdd(null)}
+    />
+  );
   const showUnassigned = () => {
     markSeen();
     setGoToUnassigned(true);
@@ -240,9 +262,13 @@ export function CellarPage() {
       )}
 
       {storage && (
-        <MovingProvider flags={flags} onInspect={inspect} onMove={moveBottle} onRemove={removeBottles} onSplitCase={splitCase}>
+        <MovingProvider flags={flags} onInspect={inspect} onMove={moveBottle} onRemove={removeBottles}
+          onSplitCase={splitCase}
+          onAddToBond={(wineId, bondId) => setBondAdd({ wineId, bondId })}
+        >
           {/* Inside the move context, so a bottle's pop-up can move or clear it. */}
           {popupElement}
+          {bondAddElement}
           <DrunkNotice problems={problems} storage={storage} wines={wines} />
           <div className="racks">
             <MovingStatus />
@@ -295,7 +321,7 @@ export function CellarPage() {
             {/* Bottles with no place yet, below every card they could go to; gone when there are none. */}
             {unassigned.length > 0 && (
               <div className="storage-row">
-                <UnassignedCard unassigned={unassigned} wines={wines} />
+                <UnassignedCard unassigned={unassigned} wines={wines} bondShown={showBond && storage.bonds.length > 0} />
               </div>
             )}
             {adding ? (

@@ -1047,6 +1047,54 @@ button.slot.drop-target {
   box-shadow: 0 0 0 2px var(--wine);
 }
 
+/* A bond account taking an unassigned bottle: the whole of it is the target. */
+.bond-sections.can-drop {
+  border-radius: 4px;
+  outline: 1px dashed var(--line);
+  outline-offset: 4px;
+  cursor: pointer;
+}
+
+.bond-sections.can-drop:hover,
+.bond-sections.drop-target {
+  outline: 2px solid var(--wine);
+}
+
+/* Bottles still on order, on the Unassigned card: outlined rather than filled in. */
+.slot.on-order {
+  opacity: 0.55;
+  border-style: dashed;
+}
+
+/* The questions asked when a wine goes into bond. */
+.bond-add-form {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+  font-size: 13px;
+}
+
+.bond-add-form label {
+  display: grid;
+  gap: 0.2rem;
+  color: var(--muted);
+}
+
+.bond-add-form label.bond-add-check {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--ink);
+}
+
+.bond-add-form input:not([type='checkbox']) {
+  width: 10rem;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid var(--line);
+  font: inherit;
+  color: var(--ink);
+}
+
 .rack-hint {
   margin: 0 0 0.6rem;
   color: var(--muted);

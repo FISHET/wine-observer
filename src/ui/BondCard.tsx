@@ -14,7 +14,8 @@ export type SaveBond = (id: string, input: { name: string }) => Promise<void>;
  * like arrival, in the pop-up). Then the wine held: each case as a single block in the
  * wine's colour, then the odd bottles, six to a row. Names are in the pop-up
  * a click opens, where a case can also be split into its bottles. There are
- * no shelves or slots in bond, and no capacity.
+ * no shelves or slots in bond, and no capacity. Bottles from the Unassigned
+ * card can be dropped (or clicked) onto it.
  */
 export function BondCard({
   bond,
@@ -42,6 +43,8 @@ export function BondCard({
   const held = bondLayout(placements.filter((p) => !expected.has(p.wineId)), name);
   /** " · expected Spring 2027" for an en primeur wine with a date, for hover text. */
   const due = (wineId: string) => (expected.get(wineId) ? ` · expected ${expected.get(wineId)}` : '');
+  const dropKey = `bond|${bond.id}`;
+  const takesBottle = moving.picked?.place.kind === 'unassigned';
   const cases = new Set(placements.flatMap((p) => (p.case === undefined ? [] : [p.case]))).size;
 
   // Counts bottles as they're drawn, so each has a key of its own.
@@ -160,7 +163,14 @@ export function BondCard({
       )}
 
       {/* Side by side: each is six bottles (or two cases) wide, so both fit. Always both, empty or not. */}
-      <div className="bond-sections">
+      {/* An unassigned bottle dragged or clicked here goes into this account, after a question or two. */}
+      <div
+        className={['bond-sections', moving.over === dropKey && 'drop-target', takesBottle && 'can-drop']
+          .filter(Boolean)
+          .join(' ')}
+        data-move-target
+        {...moving.dropOnBond(bond.id, dropKey)}
+      >
         {section('Held', held)}
         {section('En primeur', ep)}
       </div>
