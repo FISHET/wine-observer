@@ -5,6 +5,7 @@ import { HomePage, NotFoundPage } from './HomePage.tsx';
 import { InventoryPage } from './InventoryPage.tsx';
 import { usePath } from './router.tsx';
 import { ScoresPage } from './ScoresPage.tsx';
+import { SiteMenu } from './SiteMenu.tsx';
 import { StatsPage } from './StatsPage.tsx';
 
 function Page() {
@@ -26,10 +27,16 @@ function Page() {
   }
 }
 
-/** Every page, with the footer they all share. */
+/**
+ * Every page, with the footer they all share. The menu is on every page but
+ * home, whose cards already link to each page.
+ */
 export function App() {
+  const home = usePath() === '/';
+
   return (
     <>
+      {!home && <SiteMenu />}
       <Page />
       <Footer />
     </>
