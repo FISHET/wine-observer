@@ -2,6 +2,7 @@ import { CellarPage } from './CellarPage.tsx';
 import { ConsumedPage } from './ConsumedPage.tsx';
 import { Footer } from './Footer.tsx';
 import { HomePage, NotFoundPage } from './HomePage.tsx';
+import { InventoryPage } from './InventoryPage.tsx';
 import { usePath } from './router.tsx';
 import { ScoresPage } from './ScoresPage.tsx';
 
@@ -11,6 +12,8 @@ function Page() {
       return <HomePage />;
     case '/cellar':
       return <CellarPage />;
+    case '/inventory':
+      return <InventoryPage />;
     case '/consumed':
       return <ConsumedPage />;
     case '/scores':

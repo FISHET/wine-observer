@@ -6,7 +6,7 @@ import { Link } from './router.tsx';
 import { useTitle } from './SyncedLayout.tsx';
 
 const PAGES = [
-  { to: '/cellar', title: 'Cellar', blurb: 'All wines you own.' },
+  { to: '/cellar', title: 'Cellar', blurb: 'Track and organise your collection.' },
   { to: '/consumed', title: 'Consumed', blurb: 'Every wine drunk or tasted, from CellarTracker and Vivino.' },
   { to: '/scores', title: 'Scores', blurb: 'Every tasting, with its score and note, from both apps.' },
 ];
