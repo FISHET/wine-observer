@@ -4,7 +4,7 @@ import { bondLayout, packCases, type BondCase, type BondLayout } from '../bondRo
 import type { Bond, BondPlacement, EnPrimeur } from '../storage.ts';
 import type { Wine } from '../wine.ts';
 import { describeFlag, useMoving } from './moving.tsx';
-import { describeWine, slotColour, StyleLegend } from './storageDisplay.tsx';
+import { describeWine, slotColour } from './storageDisplay.tsx';
 
 export type SaveBond = (id: string, input: { name: string }) => Promise<void>;
 
@@ -174,8 +174,6 @@ export function BondCard({
         {section('Held', held)}
         {section('En primeur', ep)}
       </div>
-
-      <StyleLegend />
     </section>
   );
 }

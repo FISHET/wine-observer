@@ -20,11 +20,12 @@ import { FridgeCard, FridgeEditor } from './FridgeCard.tsx';
 import { DrunkNotice, flagsOf } from './DrunkNotice.tsx';
 import { MovingProvider, MovingStatus, type Target } from './moving.tsx';
 import { RackCard, RackEditor } from './RackCard.tsx';
+import { StyleLegend } from './storageDisplay.tsx';
 import { SyncedLayout } from './SyncedLayout.tsx';
 import { UNASSIGNED_ID, UnassignedCard } from './UnassignedCard.tsx';
 import { WinePopup } from './WinePopup.tsx';
 import { Notice } from './Notice.tsx';
-import { Link } from './router.tsx';
+import { CellarLinks } from './CellarLinks.tsx';
 import { ShowBondOption, useShowBond } from './ShowBond.tsx';
 import { useSynced } from './useSynced.ts';
 
@@ -223,6 +224,11 @@ export function CellarPage() {
           <DrunkNotice problems={problems} storage={storage} wines={wines} />
           <div className="racks">
             <MovingStatus />
+            {/* One key to the style colours for every card, above the first of them; the other cellar pages to its right. */}
+            <div className="cellar-toolbar">
+              <StyleLegend />
+              <CellarLinks current="/cellar" />
+            </div>
             {/* Racks, each the full width of the page; then fridges and bond accounts, side by side where they fit. */}
             {rackCards.length > 0 && <div className="storage-row rack-row">{rackCards}</div>}
             {storage.fridges.length > 0 && (
@@ -306,12 +312,6 @@ export function CellarPage() {
         </MovingProvider>
       )}
 
-      {cellar && cellar.wines.length > 0 && (
-        <p className="rack-hint">
-          The full list of wines is on the <Link to="/inventory">Inventory</Link> page, and what it&rsquo;s all
-          worth on <Link to="/stats">Cellar stats</Link>.
-        </p>
-      )}
     </SyncedLayout>
   );
 }
