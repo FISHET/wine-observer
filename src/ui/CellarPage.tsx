@@ -1,12 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import type { Cellar } from '../api.ts';
-import { columns } from '../columns.ts';
-import { locationColumn } from '../locationColumn.ts';
 import { CELLAR_TABLES } from '../pageTables.ts';
 import {
-  bondTotals,
-  onlyInBond,
   standingProblems,
   unassignedBottles,
   type FridgeInput,
@@ -21,7 +17,6 @@ import type { Wine } from '../wine.ts';
 import { BondAddDialog, type BondAdd } from './BondAddDialog.tsx';
 import { BondCard, BondEditor } from './BondCard.tsx';
 import { CollectionCard } from './CollectionCard.tsx';
-import { DataTable } from './DataTable.tsx';
 import { FridgeCard, FridgeEditor } from './FridgeCard.tsx';
 import { DrunkNotice, flagsOf } from './DrunkNotice.tsx';
 import { MovingProvider, MovingStatus, type Target } from './moving.tsx';
@@ -30,6 +25,8 @@ import { SyncedLayout } from './SyncedLayout.tsx';
 import { UNASSIGNED_ID, UnassignedCard } from './UnassignedCard.tsx';
 import { WinePopup } from './WinePopup.tsx';
 import { Notice } from './Notice.tsx';
+import { Link } from './router.tsx';
+import { ShowBondOption, useShowBond } from './ShowBond.tsx';
 import { useSynced } from './useSynced.ts';
 
 /** Sends a change to storage and returns the storage as the server now has it. */
@@ -46,17 +43,6 @@ async function sendStorage(method: 'PUT' | 'POST' | 'DELETE', path: string, inpu
 
 const putUnit = (kind: 'racks' | 'fridges' | 'bonds', id: string, input: RackInput | FridgeInput | { name: string }) =>
   sendStorage('PUT', `${kind}/${encodeURIComponent(id)}`, input);
-
-/** Whether bond is shown, remembered in this browser; off when nothing is stored. */
-const SHOW_BOND_KEY = 'cellar.showBond';
-
-function readShowBond(): boolean {
-  try {
-    return localStorage.getItem(SHOW_BOND_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
 
 /** The unassigned bottles this browser has already been told about. */
 const SEEN_UNASSIGNED_KEY = 'cellar.seenUnassigned';
@@ -105,11 +91,6 @@ export function CellarPage() {
   const newId = (kind: string) => `${kind}-${Date.now().toString(36)}`;
 
   const wines = useMemo(() => new Map<string, Wine>(cellar?.wines.map((w) => [w.id, w]) ?? []), [cellar]);
-  const hasStorage = !!storage && storage.racks.length + storage.fridges.length + storage.bonds.length > 0;
-  const tableColumns = useMemo(
-    () => (storage && hasStorage ? [...columns, locationColumn(storage)] : columns),
-    [storage, hasStorage],
-  );
 
   // As the server found them, less any already cleared on this page since.
   const problems = useMemo(
@@ -208,24 +189,7 @@ export function CellarPage() {
     )) ?? [];
 
   // Mostly this page answers "what's in the house", so bond is hidden unless asked for.
-  const [showBond, setShowBond] = useState(readShowBond);
-  const toggleBond = (show: boolean) => {
-    setShowBond(show);
-    try {
-      localStorage.setItem(SHOW_BOND_KEY, show ? '1' : '0');
-    } catch {
-      // Storage blocked: the choice lasts until the page reloads.
-    }
-  };
-  const bond = storage ? bondTotals(storage) : null;
-  const tableRows = useMemo(() => {
-    const all = cellar?.wines ?? [];
-    if (showBond || !storage) return all;
-    const held = new Map<string, number>();
-    for (const w of all) held.set(w.id, (held.get(w.id) ?? 0) + w.inStock + w.pending);
-    const hidden = onlyInBond(storage, held);
-    return all.filter((w) => !hidden.has(w.id));
-  }, [cellar, storage, showBond]);
+  const [showBond, setShowBond] = useShowBond();
 
   return (
     <SyncedLayout
@@ -233,24 +197,13 @@ export function CellarPage() {
       tables={CELLAR_TABLES}
       state={state}
       // The figures are on the Collection card.
-      summary={counts && counts.wines > 0 ? 'All wines you own' : null}
+      summary={counts && counts.wines > 0 ? 'Track and organise your collection' : null}
       empty={
         <>
           No cellar data yet. Hit <strong>Sync</strong> to pull it from CellarTracker.
         </>
       }
-      options={
-        bond && storage && storage.bonds.length > 0 ? (
-          <label>
-            <input type="checkbox" checked={showBond} onChange={(e) => toggleBond(e.target.checked)} />
-            Show in bond
-            <span className="stat-note">
-              · {bond.bottles} {bond.bottles === 1 ? 'bottle' : 'bottles'}
-              {bond.enPrimeur > 0 && `, ${bond.enPrimeur} en primeur`}
-            </span>
-          </label>
-        ) : null
-      }
+      options={<ShowBondOption storage={storage} showBond={showBond} onChange={setShowBond} />}
     >
       {fresh.length > 0 && (
         <Notice key={fresh.map((u) => `${u.wineId}x${u.count}`).join()} onDismiss={markSeen}>
@@ -373,16 +326,10 @@ export function CellarPage() {
       )}
 
       {cellar && cellar.wines.length > 0 && (
-        <DataTable
-          rows={tableRows}
-          columns={tableColumns}
-          rowKey={(w) => `${w.id}-${w.size}-${w.vintage ?? 'NV'}`}
-          initialSort={{ key: 'producer', direction: 'asc' }}
-          onRowClick={(wine) => setPopup({ wineId: wine.id, wine })}
-        />
+        <p className="rack-hint">
+          The full list of wines is on the <Link to="/inventory">Inventory</Link> page.
+        </p>
       )}
-      {/* With no storage yet there's no move context: a row's pop-up opens here instead. */}
-      {!storage && popupElement}
     </SyncedLayout>
   );
 }
