@@ -3,7 +3,7 @@ import { consumedColumns } from '../consumedColumns.ts';
 import type { ConsumedTotals } from '../consumed.ts';
 import { CONSUMED_TABLES } from '../pageTables.ts';
 import { DataTable } from './DataTable.tsx';
-import { Notice } from './Notice.tsx';
+import { Message } from './messages.tsx';
 import { SyncedLayout } from './SyncedLayout.tsx';
 import { useSynced } from './useSynced.ts';
 
@@ -35,62 +35,66 @@ export function ConsumedPage() {
       {page && page.wines.length > 0 && (
         <>
           {page.vivinoCheckIns === null && (
-            <Notice remember={`consumed-no-vivino@${page.lastSyncedAt}`}>
+            <Message remember={`consumed-no-vivino@${page.lastSyncedAt}`}>
               No Vivino export found. Save Vivino&rsquo;s full wine list as{' '}
               <code>data/vivino.csv</code> to include it.
-            </Notice>
+            </Message>
           )}
           {page.vivinoUnidentified > 0 && (
-            <Notice remember={`consumed-vivino-unidentified@${page.lastSyncedAt}`}>
+            <Message remember={`consumed-vivino-unidentified@${page.lastSyncedAt}`}>
               {page.vivinoUnidentified === 1
                 ? '1 Vivino check-in is'
                 : `${page.vivinoUnidentified} Vivino check-ins are`}{' '}
               left out because they don&rsquo;t name a wine: label scans Vivino never identified.
-            </Notice>
+            </Message>
           )}
           {page.vivinoCheckIns !== null && page.vivinoWishlisted === null && (
-            <Notice remember={`consumed-no-wishlist@${page.lastSyncedAt}`}>
+            <Message remember={`consumed-no-wishlist@${page.lastSyncedAt}`}>
               No Vivino wishlist export found. Vivino&rsquo;s full wine list includes wishlisted
               wines, so save the wishlist as <code>data/wishlisted.csv</code> to leave them out.
-            </Notice>
+            </Message>
           )}
           {page.vivinoWishlisted !== null && page.vivinoWishlisted > 0 && (
-            <Notice remember={`consumed-wishlisted@${page.lastSyncedAt}`}>
+            <Message remember={`consumed-wishlisted@${page.lastSyncedAt}`}>
               {page.vivinoWishlisted === 1
                 ? '1 Vivino row is'
                 : `${page.vivinoWishlisted} Vivino rows are`}{' '}
               left out as wishlist entries: on <code>data/wishlisted.csv</code>, with no rating or
               review.
-            </Notice>
+            </Message>
           )}
           {page.unmappedStyles.length > 0 && (
-            <details className="notice">
-              <summary>
-                {page.unmappedStyles.length} Vivino{' '}
-                {page.unmappedStyles.length === 1 ? 'style has' : 'styles have'} no grape yet. Add{' '}
-                {page.unmappedStyles.length === 1 ? 'it' : 'them'} to <code>data/grape-styles.json</code>.
-              </summary>
-              <ul>
-                {page.unmappedStyles.map((style) => (
-                  <li key={style}>{style}</li>
-                ))}
-              </ul>
-            </details>
+            <Message dismissible={false}>
+              <details>
+                <summary>
+                  {page.unmappedStyles.length} Vivino{' '}
+                  {page.unmappedStyles.length === 1 ? 'style has' : 'styles have'} no grape yet. Add{' '}
+                  {page.unmappedStyles.length === 1 ? 'it' : 'them'} to <code>data/grape-styles.json</code>.
+                </summary>
+                <ul>
+                  {page.unmappedStyles.map((style) => (
+                    <li key={style}>{style}</li>
+                  ))}
+                </ul>
+              </details>
+            </Message>
           )}
           {page.unmappedRegions.length > 0 && (
-            <details className="notice">
-              <summary>
-                {page.unmappedRegions.length}{' '}
-                {page.unmappedRegions.length === 1 ? 'region is' : 'regions are'} not grouped yet, so{' '}
-                {page.unmappedRegions.length === 1 ? 'it counts' : 'they count'} as recorded. Add{' '}
-                {page.unmappedRegions.length === 1 ? 'it' : 'them'} to <code>data/regions.json</code>.
-              </summary>
-              <ul>
-                {page.unmappedRegions.map((region) => (
-                  <li key={region}>{region}</li>
-                ))}
-              </ul>
-            </details>
+            <Message dismissible={false}>
+              <details>
+                <summary>
+                  {page.unmappedRegions.length}{' '}
+                  {page.unmappedRegions.length === 1 ? 'region is' : 'regions are'} not grouped yet, so{' '}
+                  {page.unmappedRegions.length === 1 ? 'it counts' : 'they count'} as recorded. Add{' '}
+                  {page.unmappedRegions.length === 1 ? 'it' : 'them'} to <code>data/regions.json</code>.
+                </summary>
+                <ul>
+                  {page.unmappedRegions.map((region) => (
+                    <li key={region}>{region}</li>
+                  ))}
+                </ul>
+              </details>
+            </Message>
           )}
           <DataTable
             rows={page.wines}

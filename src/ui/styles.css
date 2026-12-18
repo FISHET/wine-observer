@@ -15,6 +15,13 @@
 /* Anything scrolled into view lands below the pinned menu, not under it. */
 html {
   scroll-padding-top: var(--menu-height, 0px);
+  /* Room kept for the scrollbar, so the page doesn't jump sideways when a pop-up hides it. */
+  scrollbar-gutter: stable;
+}
+
+/* While a pop-up is open (any modal dialog), the page behind it stays still. */
+html:has(dialog:modal) {
+  overflow: hidden;
 }
 
 body {
@@ -801,6 +808,81 @@ a {
 .site-menu-toggle:focus-visible {
   outline: 2px solid #f7ecee;
   outline-offset: 2px;
+}
+
+/*
+ * Messages, before the page links (and staying on the bar on a narrow
+ * screen), with a count; the count turns amber when one is an error.
+ */
+.site-menu-messages {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: auto;
+  padding: 0.3rem 0.5rem 0.3rem 0.8rem;
+  border: 1px solid rgb(247 236 238 / 0.5);
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.site-menu-messages:hover,
+.site-menu-messages:focus-visible {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.site-menu-messages:focus-visible {
+  outline: 2px solid #f7ecee;
+  outline-offset: 2px;
+}
+
+.message-count {
+  min-width: 1.3rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: #f7ecee;
+  color: var(--wine);
+  font-size: 12px;
+  line-height: 1.3rem;
+  text-align: center;
+}
+
+.message-count.error {
+  background: #f2c14e;
+  color: var(--ink);
+}
+
+/* The Messages pop-up: the wine pop-up's card, wider, the page's notices stacked in it. */
+.messages-popup {
+  width: min(34rem, calc(100vw - 2rem));
+}
+
+h2.messages-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.messages-title .stat-note {
+  font-size: inherit;
+  font-weight: 400;
+}
+
+.messages-list .notice {
+  margin: 0.6rem 0 0;
+}
+
+.messages-list details summary {
+  cursor: pointer;
+}
+
+.messages-list details ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
 }
 
 /* Only on a narrow screen, where the links fold away behind it. */

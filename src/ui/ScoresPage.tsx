@@ -3,7 +3,7 @@ import { SCORES_TABLES } from '../pageTables.ts';
 import type { ScoresTotals } from '../scores.ts';
 import { scoresColumns } from '../scoresColumns.ts';
 import { DataTable } from './DataTable.tsx';
-import { Notice } from './Notice.tsx';
+import { Message } from './messages.tsx';
 import { SyncedLayout } from './SyncedLayout.tsx';
 import { useSynced } from './useSynced.ts';
 
@@ -36,19 +36,19 @@ export function ScoresPage() {
       {page && page.tastings.length > 0 && (
         <>
           {page.vivinoCheckIns === null && (
-            <Notice remember={`scores-no-vivino@${page.lastSyncedAt}`}>
+            <Message remember={`scores-no-vivino@${page.lastSyncedAt}`}>
               No Vivino export found. Save Vivino&rsquo;s full wine list as{' '}
               <code>data/vivino.csv</code> to include its ratings.
-            </Notice>
+            </Message>
           )}
           {page.vivinoUnrated > 0 && (
-            <Notice remember={`scores-vivino-unrated@${page.lastSyncedAt}`}>
+            <Message remember={`scores-vivino-unrated@${page.lastSyncedAt}`}>
               {page.vivinoUnrated === 1
                 ? '1 Vivino check-in has'
                 : `${page.vivinoUnrated} Vivino check-ins have`}{' '}
               no rating or review, so {page.vivinoUnrated === 1 ? 'it is' : 'they are'} counted on
               Consumed but not listed here. Vivino scores are converted from stars as 50 + 10 × stars.
-            </Notice>
+            </Message>
           )}
           <DataTable
             rows={page.tastings}
