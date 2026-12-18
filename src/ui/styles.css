@@ -714,6 +714,27 @@ a {
   line-height: 1.15;
 }
 
+/* A figure hidden until clicked: the figure's own type, as a quiet button. */
+button.stat-reveal {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.stat-reveal[aria-pressed='false'] {
+  color: var(--muted);
+  letter-spacing: 0.05em;
+}
+
+button.stat-reveal:hover,
+button.stat-reveal:focus-visible {
+  color: var(--wine);
+}
+
 .stat-note {
   color: var(--muted);
   font-size: 12px;
