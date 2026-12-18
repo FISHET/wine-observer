@@ -116,7 +116,7 @@ export function FridgeCard({
                   const classes = [
                     'slot filled',
                     flag?.kind === 'drunk' && 'drunk',
-                    !wine && flag?.kind !== 'drunk' && 'unknown',
+                    (flag?.kind === 'missing' || (!wine && flag?.kind !== 'drunk')) && 'unknown',
                     isPicked && 'picked',
                     moving.over === key && 'drop-target',
                     moving.picked && !isPicked && 'can-drop',

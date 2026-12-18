@@ -178,7 +178,15 @@ const runResult = (status: 'synced' | 'failed'): NightlyRun => ({
   ],
 });
 
-const HOUR = 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+
+/** Wakes the scheduler at `at`, as the pending check would, and lets a due run start. */
+function wakeAt(clock: ReturnType<typeof fakeTimers>, set: (d: Date) => void, at: Date) {
+  set(at);
+  clock.fireLast();
+  // Due now: the wake arms the run straight away.
+  if (clock.last().ms === 0) clock.fireLast();
+}
 
 describe('scheduleNightly', () => {
   test('waits for tonight when started before the run time', () => {
@@ -190,8 +198,45 @@ describe('scheduleNightly', () => {
       timers: clock.timers,
     });
 
-    assert.equal(clock.last().ms, 2 * HOUR);
+    assert.equal(clock.last().ms, MINUTE, 'waits a check at a time, not the whole two hours');
     assert.equal(schedule.status().nextRunAt, local(2026, 11, 18, 3).toISOString());
+  });
+
+  test('a check before the run time just waits again, without running', () => {
+    const clock = fakeTimers();
+    let time = local(2026, 11, 18, 1, 0);
+    let runs = 0;
+    scheduleNightly({
+      at: '03:00',
+      run: async () => (runs++, runResult('synced')),
+      now: () => time,
+      timers: clock.timers,
+    });
+
+    time = new Date(local(2026, 11, 18, 2, 59).getTime() + 30 * 1000);
+    clock.fireLast();
+
+    assert.equal(runs, 0);
+    assert.equal(clock.last().ms, 30 * 1000, 'the last wait is only as long as is left');
+  });
+
+  test('runs as soon as it wakes after sleeping through the run time', async () => {
+    const clock = fakeTimers();
+    let time = local(2026, 11, 18, 1, 0);
+    let runs = 0;
+    const schedule = scheduleNightly({
+      at: '03:00',
+      run: async () => (runs++, runResult('synced')),
+      now: () => time,
+      timers: clock.timers,
+    });
+
+    // The PC slept: the next check comes days late.
+    wakeAt(clock, (d) => (time = d), local(2026, 11, 20, 9, 0));
+    await schedule.idle();
+
+    assert.equal(runs, 1);
+    assert.equal(schedule.status().nextRunAt, local(2026, 11, 21, 3).toISOString());
   });
 
   test('catches up straight away when started after the run time', () => {
@@ -208,7 +253,7 @@ describe('scheduleNightly', () => {
 
   test('waits for tomorrow instead when catch-up is off', () => {
     const clock = fakeTimers();
-    scheduleNightly({
+    const schedule = scheduleNightly({
       at: '03:00',
       run: async () => runResult('synced'),
       catchUp: false,
@@ -216,7 +261,7 @@ describe('scheduleNightly', () => {
       timers: clock.timers,
     });
 
-    assert.equal(clock.last().ms, 18 * HOUR);
+    assert.equal(schedule.status().nextRunAt, local(2026, 11, 19, 3).toISOString());
   });
 
   test('schedules the next night after a good run, and reports it', async () => {
@@ -229,12 +274,10 @@ describe('scheduleNightly', () => {
       timers: clock.timers,
     });
 
-    time = local(2026, 11, 18, 3, 0);
-    clock.fireLast();
+    wakeAt(clock, (d) => (time = d), local(2026, 11, 18, 3, 0));
     await schedule.idle();
 
-    assert.equal(clock.count(), 2);
-    assert.equal(clock.last().ms, 24 * HOUR);
+    assert.equal(schedule.status().nextRunAt, local(2026, 11, 19, 3).toISOString());
     assert.equal(schedule.status().lastRun?.tables[0]?.status, 'synced');
   });
 
@@ -248,15 +291,17 @@ describe('scheduleNightly', () => {
       timers: clock.timers,
     });
 
-    time = local(2026, 11, 18, 3, 0);
-    clock.fireLast();
+    wakeAt(clock, (d) => (time = d), local(2026, 11, 18, 3, 0));
     await schedule.idle();
-    assert.equal(clock.last().ms, HOUR, 'first failure should retry in an hour');
+    assert.equal(schedule.status().nextRunAt, local(2026, 11, 18, 4).toISOString(), 'first failure should retry in an hour');
 
-    time = local(2026, 11, 18, 4, 0);
-    clock.fireLast();
+    wakeAt(clock, (d) => (time = d), local(2026, 11, 18, 4, 0));
     await schedule.idle();
-    assert.equal(clock.last().ms, 23 * HOUR, 'second failure should wait for the next night');
+    assert.equal(
+      schedule.status().nextRunAt,
+      local(2026, 11, 19, 3).toISOString(),
+      'second failure should wait for the next night',
+    );
   });
 
   test('stop cancels the pending run', () => {

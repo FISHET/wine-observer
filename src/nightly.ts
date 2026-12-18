@@ -154,6 +154,13 @@ export type ScheduleOptions = {
    * costs nothing once the day's sync has happened.
    */
   catchUp?: boolean;
+  /**
+   * The longest single wait. One long timer can't be trusted: while the PC
+   * sleeps, Docker's VM pauses the clock timers count on, so a 24-hour timer
+   * set on 12 Dec still hadn't fired on 18 Dec. Waking this often and checking
+   * the wall clock runs a missed night as soon as the machine is up again.
+   */
+  checkEveryMs?: number;
   now?: () => Date;
   timers?: Timers;
 };
@@ -171,6 +178,7 @@ export function scheduleNightly(options: ScheduleOptions): Schedule {
     run,
     retryAfterMs = 60 * 60 * 1000,
     catchUp = true,
+    checkEveryMs = 60 * 1000,
     now = () => new Date(),
     timers = { setTimeout, clearTimeout } as unknown as Timers,
   } = options;
@@ -185,7 +193,18 @@ export function scheduleNightly(options: ScheduleOptions): Schedule {
   function schedule(when: Date, isRetry: boolean) {
     if (stopped) return;
     nextRunAt = when;
-    handle = timers.setTimeout(() => fire(isRetry), Math.max(0, when.getTime() - now().getTime()));
+    wait(when, isRetry);
+  }
+
+  /** Sleeps until the run is due, a check at a time, going by the wall clock. */
+  function wait(when: Date, isRetry: boolean) {
+    if (stopped) return;
+    const left = when.getTime() - now().getTime();
+    if (left <= 0) {
+      handle = timers.setTimeout(() => fire(isRetry), 0);
+      return;
+    }
+    handle = timers.setTimeout(() => wait(when, isRetry), Math.min(left, checkEveryMs));
   }
 
   function fire(isRetry: boolean) {
