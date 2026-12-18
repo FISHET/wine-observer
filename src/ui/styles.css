@@ -206,8 +206,62 @@ h1.page-title {
 }
 
 .page-options {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
   color: var(--ink);
   font-size: 13px;
+}
+
+/* A question mark whose help drops down below it, right-aligned to stay on the page. */
+.help-tip {
+  position: relative;
+  display: inline-flex;
+}
+
+.help-tip-button {
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+}
+
+.help-tip-button:hover,
+.help-tip-button:focus-visible,
+.help-tip.open .help-tip-button {
+  border-color: var(--wine);
+  color: var(--wine);
+}
+
+.help-tip-text {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  right: -0.5rem;
+  z-index: 5;
+  display: none;
+  width: max-content;
+  max-width: min(20rem, 80vw);
+  padding: 0.5rem 0.7rem;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 12.5px;
+  line-height: 1.4;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+}
+
+.help-tip:hover .help-tip-text,
+.help-tip-button:focus-visible + .help-tip-text,
+.help-tip.open .help-tip-text {
+  display: block;
 }
 
 .page-options label {
@@ -1231,6 +1285,11 @@ button.slot.drop-target {
   margin: 0 0 0.6rem;
   color: var(--muted);
   font-size: 12.5px;
+}
+
+/* Nothing moving: the live region stays, taking no room. */
+.moving-status:empty {
+  margin: 0;
 }
 
 .rack-hint.rack-error {
