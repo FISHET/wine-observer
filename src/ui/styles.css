@@ -1545,3 +1545,36 @@ p.wine-popup-wine {
   outline: 2px solid var(--wine);
   outline-offset: 1px;
 }
+
+/*
+ * A wide table scrolls sideways in its own box on a phone, so the page itself
+ * stays the width of the screen: otherwise the browser zooms out to fit it,
+ * and a pop-up centres itself on the whole wide page rather than on the
+ * screen. Only on narrow screens, as a scrolling box stops the header
+ * sticking to the top of the page as you scroll down.
+ */
+@media (max-width: 48rem) {
+  .table-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* The pop-up stays in view on a short screen, scrolling inside itself if need be. */
+.wine-popup {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
+/* Where the wine's bottles are, under its details. */
+.wine-popup-where {
+  margin-top: 0.8rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--line);
+}
+
+.wine-popup-where ul {
+  margin: 0.2rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 13.5px;
+}

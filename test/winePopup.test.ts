@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
 
-import { drinkingWindow, popupLines, sizeTag } from '../src/winePopup.ts';
+import { drinkingWindow, popupLines, sizeTag, whereLines } from '../src/winePopup.ts';
 import type { Wine } from '../src/wine.ts';
 
 const ridge = {
@@ -74,5 +74,31 @@ describe('a case in the pop-up', () => {
 
   test('still says when there is no valuation', () => {
     assert.equal(popupLines({ ...ridge, value: null }, 6).value, 'Value: not valued');
+  });
+});
+
+describe('whereLines', () => {
+  test('one line per place, in order', () => {
+    assert.deepEqual(whereLines(['Wine rack · France 1 · pos 3', 'Left fridge · Fizz'], null), [
+      'Wine rack · France 1 · pos 3',
+      'Left fridge · Fizz',
+    ]);
+  });
+
+  test('bottles in the same place are one line with a count', () => {
+    assert.deepEqual(whereLines(['L&W · En primeur', 'L&W · En primeur', 'L&W · En primeur'], null), ['L&W · En primeur ×3']);
+  });
+
+  test('bottles with no place come last, saying if they are on order', () => {
+    assert.deepEqual(whereLines(['Left fridge · Fizz'], { count: 2, onOrder: 0 }), [
+      'Left fridge · Fizz',
+      '2 bottles with no place yet',
+    ]);
+    assert.deepEqual(whereLines([], { count: 6, onOrder: 6 }), ['6 bottles on order, no place yet']);
+    assert.deepEqual(whereLines([], { count: 3, onOrder: 1 }), ['3 bottles with no place yet (1 on order)']);
+  });
+
+  test('nothing known is no lines', () => {
+    assert.deepEqual(whereLines([], null), []);
   });
 });

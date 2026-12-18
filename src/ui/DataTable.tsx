@@ -67,50 +67,53 @@ export function DataTable<T>({ rows, columns, rowKey, initialSort, onRowClick }:
   };
 
   return (
-    <table className="wines" ref={tableRef}>
-      <thead>
-        <tr>
-          {columns.map((column) => {
-            const active = sort.key === column.key;
+    // On a phone the table scrolls sideways in here, rather than widening the whole page.
+    <div className="table-scroll">
+      <table className="wines" ref={tableRef}>
+        <thead>
+          <tr>
+            {columns.map((column) => {
+              const active = sort.key === column.key;
+              return (
+                <th
+                  key={column.key}
+                  className={`${column.align}${active ? ' sorted' : ''}`}
+                  aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}
+                >
+                  <button type="button" onClick={() => toggle(column)}>
+                    {column.label}
+                    <span className="arrow">{active ? (sort.direction === 'asc' ? '↑' : '↓') : ''}</span>
+                  </button>
+                </th>
+              );
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((row) => {
+            const key = rowKey(row);
+            const isSelected = key === selected;
             return (
-              <th
-                key={column.key}
-                className={`${column.align}${active ? ' sorted' : ''}`}
-                aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}
+              <tr
+                key={key}
+                className={isSelected ? 'selected' : undefined}
+                aria-selected={isSelected}
+                onClick={() => select(key, row)}
               >
-                <button type="button" onClick={() => toggle(column)}>
-                  {column.label}
-                  <span className="arrow">{active ? (sort.direction === 'asc' ? '↑' : '↓') : ''}</span>
-                </button>
-              </th>
+                {columns.map((column) => (
+                  <td
+                    key={column.key}
+                    className={`col-${column.key} ${column.align}${column.wrap ? ' wrap' : ''}`}
+                    title={column.title?.(row)}
+                  >
+                    {column.render(row)}
+                  </td>
+                ))}
+              </tr>
             );
           })}
-        </tr>
-      </thead>
-      <tbody>
-        {sorted.map((row) => {
-          const key = rowKey(row);
-          const isSelected = key === selected;
-          return (
-            <tr
-              key={key}
-              className={isSelected ? 'selected' : undefined}
-              aria-selected={isSelected}
-              onClick={() => select(key, row)}
-            >
-              {columns.map((column) => (
-                <td
-                  key={column.key}
-                  className={`col-${column.key} ${column.align}${column.wrap ? ' wrap' : ''}`}
-                  title={column.title?.(row)}
-                >
-                  {column.render(row)}
-                </td>
-              ))}
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+        </tbody>
+      </table>
+    </div>
   );
 }

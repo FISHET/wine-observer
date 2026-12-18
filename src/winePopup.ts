@@ -56,3 +56,27 @@ export function popupLines(wine: Wine, caseOf?: number): PopupLines {
           : `Value: ${asMoney(wine.value)}`,
   };
 }
+
+/**
+ * Where a wine's bottles are, for the pop-up: one line per place, in the
+ * order given (racks, fridges, then bond). Bottles in the same place are one
+ * line with a count, "L&W · En primeur ×6", as fridge shelves and bond
+ * accounts list a place per bottle. Bottles with no place yet come last.
+ */
+export function whereLines(places: readonly string[], unplaced: { count: number; onOrder: number } | null): string[] {
+  const counts = new Map<string, number>();
+  for (const place of places) counts.set(place, (counts.get(place) ?? 0) + 1);
+  const lines = [...counts].map(([place, n]) => (n > 1 ? `${place} ×${n}` : place));
+  if (unplaced && unplaced.count > 0) {
+    const { count, onOrder } = unplaced;
+    const bottles = `${count} ${count === 1 ? 'bottle' : 'bottles'}`;
+    lines.push(
+      onOrder === count
+        ? `${bottles} on order, no place yet`
+        : onOrder > 0
+          ? `${bottles} with no place yet (${onOrder} on order)`
+          : `${bottles} with no place yet`,
+    );
+  }
+  return lines;
+}

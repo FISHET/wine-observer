@@ -22,6 +22,7 @@ export function WinePopup({
   wine,
   target,
   enPrimeur,
+  where,
   onClose,
 }: {
   /** Undefined for a wine drunk out of the cellar list: what's known comes from its consumed record. */
@@ -30,6 +31,8 @@ export function WinePopup({
   target?: Target;
   /** When the bottle clicked is en primeur in its account: its expected release, and how to change it. */
   enPrimeur?: { expected: string | null; onSave: (change: EnPrimeurChange) => Promise<void> };
+  /** Where all the wine's bottles are, one line per place (see whereLines): shown when opened from a table row. */
+  where?: readonly string[];
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -89,6 +92,21 @@ export function WinePopup({
         </>
       ) : (
         <p className="wine-popup-wine">{target?.name ?? 'This wine'} is no longer in the cellar list.</p>
+      )}
+
+      {where && (
+        <div className="wine-popup-where">
+          <p className="tally-label">Where</p>
+          {where.length === 0 ? (
+            <p className="stat-note">Not placed anywhere yet.</p>
+          ) : (
+            <ul>
+              {where.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
 
       {target && moving && (

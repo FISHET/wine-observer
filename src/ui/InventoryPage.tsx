@@ -4,8 +4,9 @@ import type { Cellar } from '../api.ts';
 import { columns } from '../columns.ts';
 import { locationColumn } from '../locationColumn.ts';
 import { CELLAR_TABLES } from '../pageTables.ts';
-import { onlyInBond } from '../storage.ts';
+import { locationsByWine, onlyInBond, unassignedBottles } from '../storage.ts';
 import type { Wine } from '../wine.ts';
+import { whereLines } from '../winePopup.ts';
 import { matchesSearch, searchWords } from '../wineSearch.ts';
 import { DataTable } from './DataTable.tsx';
 import { Link } from './router.tsx';
@@ -47,6 +48,13 @@ export function InventoryPage() {
   }, [shown, search]);
 
   const [popup, setPopup] = useState<Wine | null>(null);
+  // Where the clicked wine's bottles are, every place listed; none when nothing is set up to hold them.
+  const where = useMemo(() => {
+    if (!popup || !storage || !hasStorage || !cellar) return undefined;
+    const places = (locationsByWine(storage).get(popup.id) ?? []).map((l) => l.text);
+    const unplaced = unassignedBottles(storage, cellar.wines).find((u) => u.wineId === popup.id) ?? null;
+    return whereLines(places, unplaced);
+  }, [popup, storage, hasStorage, cellar]);
 
   return (
     <SyncedLayout
@@ -93,7 +101,7 @@ export function InventoryPage() {
           />
         </>
       )}
-      {popup && <WinePopup wine={popup} onClose={() => setPopup(null)} />}
+      {popup && <WinePopup wine={popup} where={where} onClose={() => setPopup(null)} />}
     </SyncedLayout>
   );
 }
