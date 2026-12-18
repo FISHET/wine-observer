@@ -9,7 +9,9 @@ import {
   type Rack,
   type RackInput,
 } from '../storage.ts';
+import { COUNTRY_NAMES, labelFlag } from '../countries.ts';
 import type { Wine } from '../wine.ts';
+import { Flag } from './Flag.tsx';
 import { describeFlag, useMoving } from './moving.tsx';
 import { describeWine, slotColour, StyleLegend } from './storageDisplay.tsx';
 
@@ -96,7 +98,8 @@ export function RackCard({
       aria-label={rack.name}
       // As wide as its slots need, or its column labels where it has them ("Australia" needs
       // more than a slot), so cards beside it wrap to a new row before the labels get cut short.
-      style={{ flexBasis: `calc(${rack.columns} * ${rack.columnLabels.some(Boolean) ? 3.6 : 2.2}rem + 2.2rem)` }}
+      // A flag with a number needs less than a name, but more than a bare slot.
+      style={{ flexBasis: `calc(${rack.columns} * ${labelWidth(rack)}rem + 2.2rem)` }}
     >
       <div className="rack-head">
         <h2 className="card-title">{rack.name}</h2>
@@ -122,7 +125,7 @@ export function RackCard({
         <div className="rack-grid" style={{ gridTemplateColumns: `repeat(${rack.columns}, minmax(1.6rem, 1fr))` }}>
           {Array.from({ length: rack.columns }, (_, i) => (
             <span key={i} className="rack-column-label" title={columnName(rack, i + 1)}>
-              {rack.columnLabels[i] || i + 1}
+              <ColumnLabel rack={rack} column={i + 1} />
             </span>
           ))}
           {slots}
@@ -134,6 +137,34 @@ export function RackCard({
   );
 }
 
+/**
+ * A column's heading: its label, or its number. With flags on, a label that
+ * starts with a country is just its flag: "France 1" and "France 2" are both
+ * the French flag, as which is which is plain from where they stand (the full
+ * label is in the tooltip). Anything else ("Other") stays as written.
+ */
+function ColumnLabel({ rack, column }: { rack: Rack; column: number }) {
+  const label = rack.columnLabels[column - 1] ?? '';
+  if (!label) return <>{column}</>;
+  const flag = rack.flagLabels ? labelFlag(label) : null;
+  if (!flag) return <>{label}</>;
+  return (
+    <span className="rack-column-flag">
+      <Flag country={flag.country} code={flag.code} />
+    </span>
+  );
+}
+
+/** Rem per column the card needs so its labels fit. */
+function labelWidth(rack: Rack): number {
+  const labels = rack.columnLabels.filter(Boolean);
+  if (labels.length === 0) return 2.2;
+  // A flag is narrower than a slot; a short word like "Other" needs a little more.
+  if (rack.flagLabels && labels.every((l) => labelFlag(l))) return 2.2;
+  if (rack.flagLabels && labels.every((l) => labelFlag(l) || l.length <= 5)) return 2.4;
+  return 3.6;
+}
+
 /** A new rack's starting size: the common 10 by 15 stack rack. */
 const NEW_RACK: RackInput = { name: '', columns: 10, rows: 15, columnLabels: [] };
 
@@ -143,6 +174,7 @@ export function RackEditor({ initial = NEW_RACK, onSave }: { initial?: RackInput
   const [columns, setColumns] = useState(initial.columns);
   const [rows, setRows] = useState(initial.rows);
   const [labels, setLabels] = useState<string[]>(initial.columnLabels);
+  const [flagLabels, setFlagLabels] = useState(initial.flagLabels ?? false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -154,7 +186,7 @@ export function RackEditor({ initial = NEW_RACK, onSave }: { initial?: RackInput
       const columnLabels = Array.from({ length: columns }, (_, i) => labels[i] ?? '');
       // Trailing blanks add nothing to the file.
       while (columnLabels.length > 0 && columnLabels.at(-1)!.trim() === '') columnLabels.pop();
-      await onSave({ name, columns, rows, columnLabels });
+      await onSave({ name, columns, rows, columnLabels, flagLabels });
     } catch (caught) {
       setError((caught as Error).message);
     } finally {
@@ -186,20 +218,38 @@ export function RackEditor({ initial = NEW_RACK, onSave }: { initial?: RackInput
       </label>
       <fieldset>
         <legend>Column labels (optional)</legend>
-        {Array.from({ length: columns }, (_, i) => (
-          <input
-            key={i}
-            aria-label={`Column ${i + 1} label`}
-            placeholder={String(i + 1)}
-            value={labels[i] ?? ''}
-            maxLength={30}
-            onChange={(e) => {
-              const next = [...labels];
-              next[i] = e.target.value;
-              setLabels(next);
-            }}
-          />
-        ))}
+        <label className="rack-flag-option">
+          <input type="checkbox" checked={flagLabels} onChange={(e) => setFlagLabels(e.target.checked)} />
+          Show countries as flags (“France 2” shows the French flag)
+        </label>
+        {Array.from({ length: columns }, (_, i) => {
+          const flag = flagLabels ? labelFlag(labels[i] ?? '') : null;
+          return (
+            <span key={i} className="rack-label-input">
+              <input
+                aria-label={`Column ${i + 1} label`}
+                placeholder={String(i + 1)}
+                value={labels[i] ?? ''}
+                maxLength={30}
+                // Suggests the countries there are flags for, while still taking any label.
+                list={flagLabels ? 'rack-countries' : undefined}
+                onChange={(e) => {
+                  const next = [...labels];
+                  next[i] = e.target.value;
+                  setLabels(next);
+                }}
+              />
+              {flag && <Flag country={flag.country} code={flag.code} />}
+            </span>
+          );
+        })}
+        {flagLabels && (
+          <datalist id="rack-countries">
+            {COUNTRY_NAMES.map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+        )}
       </fieldset>
       {error && <p className="rack-error">{error}</p>}
       <button type="submit" disabled={saving}>

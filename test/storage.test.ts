@@ -114,6 +114,14 @@ describe('saveRack', () => {
     assert.deepEqual(saved.racks[0]!.columnLabels, ['A', 'B']);
   });
 
+  test('keeps the flags setting when on, and leaves it out when off', () => {
+    const on = saveRack(storage(), 'rack-a', { ...rack, flagLabels: true });
+    assert.equal(on.racks[0]!.flagLabels, true);
+    const off = saveRack(on, 'rack-a', { ...rack, flagLabels: false });
+    assert.equal('flagLabels' in off.racks[0]!, false);
+    assert.throws(() => saveRack(storage(), 'rack-a', { ...rack, flagLabels: 'yes' }), /flagLabels/);
+  });
+
   test("won't shrink past a bottle", () => {
     const full = storage([{ wineId: '100', rack: 'rack-a', column: 3, position: 4 }]);
     assert.throws(() => saveRack(full, 'rack-a', { ...rack, rows: 3 }), StorageError);

@@ -874,6 +874,34 @@ a {
   color: var(--muted);
 }
 
+/* The flags option spans the labels grid, above the inputs. */
+.rack-editor .rack-flag-option {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* A label input, with the flag it will show beside it. */
+.rack-label-input {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.rack-label-input input {
+  width: 100%;
+  min-width: 0;
+}
+
+/* A column heading drawn as a flag, with any number after it. */
+.rack-column-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  vertical-align: middle;
+}
+
 .rack-error {
   flex-basis: 100%;
   margin: 0;
