@@ -2,7 +2,6 @@ import { CellarValueCard } from './CellarValueCard.tsx';
 import { FavouritesCard } from './FavouritesCard.tsx';
 import { PageCard } from './PageCard.tsx';
 import { RatingsCard } from './RatingsCard.tsx';
-import { Link } from './router.tsx';
 import { useTitle } from './SyncedLayout.tsx';
 
 const PAGES = [
@@ -42,11 +41,6 @@ export function NotFoundPage() {
 
   return (
     <main>
-      <nav>
-        <Link to="/" className="back">
-          ← Home
-        </Link>
-      </nav>
       <header>
         <h1>Not found</h1>
       </header>

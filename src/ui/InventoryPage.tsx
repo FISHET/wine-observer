@@ -9,7 +9,6 @@ import type { Wine } from '../wine.ts';
 import { whereLines } from '../winePopup.ts';
 import { matchesSearch, searchWords } from '../wineSearch.ts';
 import { DataTable } from './DataTable.tsx';
-import { CellarLinks } from './CellarLinks.tsx';
 import { ShowBondOption, useShowBond } from './ShowBond.tsx';
 import { SyncedLayout } from './SyncedLayout.tsx';
 import { useSynced } from './useSynced.ts';
@@ -71,7 +70,6 @@ export function InventoryPage() {
     >
       {cellar && cellar.wines.length > 0 && (
         <>
-          {/* The search on the left, the other cellar pages on the right. */}
           <div className="table-search">
             <input
               type="search"
@@ -86,7 +84,6 @@ export function InventoryPage() {
                 {rows.length} of {shown.length} {shown.length === 1 ? 'wine' : 'wines'}
               </span>
             )}
-            <CellarLinks current="/inventory" />
           </div>
           {rows.length === 0 && <p className="notice">No wines match &ldquo;{search.trim()}&rdquo;.</p>}
           <DataTable

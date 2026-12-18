@@ -235,8 +235,7 @@ h1.page-title {
 }
 
 .sync button,
-.rack-editor button[type='submit'],
-.button-link {
+.rack-editor button[type='submit'] {
   padding: 0.4rem 1rem;
   border: 1px solid var(--wine);
   border-radius: 999px;
@@ -249,31 +248,8 @@ h1.page-title {
 }
 
 .sync button:hover:not(:disabled),
-.rack-editor button[type='submit']:hover:not(:disabled),
-.button-link:hover {
+.rack-editor button[type='submit']:hover:not(:disabled) {
   background: #652532;
-}
-
-/* A link to another page, dressed as the Sync button. */
-.button-link {
-  display: inline-block;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-/* The Cellar page's style key on the left, links to the other cellar pages on the right. */
-.cellar-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem 1rem;
-}
-
-.cellar-links {
-  display: flex;
-  gap: 0.5rem;
-  margin-left: auto;
 }
 
 .sync button:disabled,
@@ -338,16 +314,6 @@ nav {
 
 a {
   color: var(--wine);
-}
-
-.back {
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.back:hover {
-  text-decoration: underline;
 }
 
 /* The home page's links, three across; one per row on a narrow screen. */
@@ -696,6 +662,129 @@ a {
 
 #root > main {
   flex: 1;
+}
+
+/*
+ * The menu across the top of every page, in the footer's colours: the name on
+ * the left, linking home, and the pages on the right in their groups, a thin
+ * rule between groups. The current page is underlined. Not sticky, as the wine
+ * tables' own headers stick to the top of the window.
+ */
+.site-menu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  margin: 0;
+  padding: 0.7rem 1.5rem;
+  background: var(--wine);
+  color: #f7ecee;
+}
+
+.site-menu a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.site-menu-name {
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-size: 1.5rem;
+  line-height: 1.1;
+}
+
+.site-menu-links {
+  display: flex;
+  align-items: center;
+  margin: 0;
+}
+
+.site-menu-links ul {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site-menu-links ul + ul {
+  margin-left: 0.75rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid rgb(247 236 238 / 0.35);
+}
+
+.site-menu-links a {
+  display: block;
+  padding: 0.3rem 0.6rem;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0.85;
+}
+
+.site-menu-links a:hover,
+.site-menu-links a:focus-visible {
+  background: rgb(255 255 255 / 0.12);
+  opacity: 1;
+}
+
+.site-menu-links a[aria-current='page'] {
+  background: rgb(255 255 255 / 0.18);
+  opacity: 1;
+}
+
+.site-menu a:focus-visible,
+.site-menu-toggle:focus-visible {
+  outline: 2px solid #f7ecee;
+  outline-offset: 2px;
+}
+
+/* Only on a narrow screen, where the links fold away behind it. */
+.site-menu-toggle {
+  display: none;
+  padding: 0.3rem 0.9rem;
+  border: 1px solid rgb(247 236 238 / 0.5);
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (max-width: 720px) {
+  .site-menu-toggle {
+    display: block;
+  }
+
+  .site-menu-links {
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .site-menu.open .site-menu-links {
+    display: flex;
+  }
+
+  .site-menu-links ul {
+    flex-direction: column;
+  }
+
+  .site-menu-links ul + ul {
+    margin: 0.4rem 0 0;
+    padding: 0.4rem 0 0;
+    border-left: 0;
+    border-top: 1px solid rgb(247 236 238 / 0.35);
+  }
+
+  .site-menu-links a {
+    padding: 0.5rem 0.6rem;
+    font-size: 15px;
+  }
 }
 
 .site-footer {

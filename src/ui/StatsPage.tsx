@@ -1,7 +1,6 @@
 import type { Cellar } from '../api.ts';
 import { CELLAR_TABLES } from '../pageTables.ts';
 import { CollectionCard } from './CollectionCard.tsx';
-import { CellarLinks } from './CellarLinks.tsx';
 import { SyncedLayout } from './SyncedLayout.tsx';
 import { useSynced } from './useSynced.ts';
 
@@ -31,10 +30,6 @@ export function StatsPage() {
     >
       {hasWines && storage && (
         <>
-          {/* The other cellar pages, on the right, as on the Cellar and Inventory pages. */}
-          <div className="cellar-toolbar">
-            <CellarLinks current="/stats" />
-          </div>
           <div className="dashboard">
             <CollectionCard cellar={cellar} storage={storage} />
           </div>
