@@ -6,6 +6,7 @@ import { locationColumn } from '../locationColumn.ts';
 import { CELLAR_TABLES } from '../pageTables.ts';
 import { onlyInBond } from '../storage.ts';
 import type { Wine } from '../wine.ts';
+import { matchesSearch, searchWords } from '../wineSearch.ts';
 import { DataTable } from './DataTable.tsx';
 import { Link } from './router.tsx';
 import { ShowBondOption, useShowBond } from './ShowBond.tsx';
@@ -29,7 +30,7 @@ export function InventoryPage() {
   );
 
   const [showBond, setShowBond] = useShowBond();
-  const rows = useMemo(() => {
+  const shown = useMemo(() => {
     const all = cellar?.wines ?? [];
     if (showBond || !storage) return all;
     const held = new Map<string, number>();
@@ -37,6 +38,13 @@ export function InventoryPage() {
     const hidden = onlyInBond(storage, held);
     return all.filter((w) => !hidden.has(w.id));
   }, [cellar, storage, showBond]);
+
+  // Every word typed must be in the wine somewhere: "rhone 2019 magnum".
+  const [search, setSearch] = useState('');
+  const rows = useMemo(() => {
+    const words = searchWords(search);
+    return shown.filter((w) => matchesSearch(w, words));
+  }, [shown, search]);
 
   const [popup, setPopup] = useState<Wine | null>(null);
 
@@ -60,6 +68,22 @@ export function InventoryPage() {
               Where they&rsquo;re kept is on the <Link to="/cellar">Cellar</Link> page.
             </p>
           )}
+          <div className="table-search">
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => e.key === 'Escape' && setSearch('')}
+              placeholder="Search producer, wine, vintage, style, country, region, size…"
+              aria-label="Search wines"
+            />
+            {search.trim() !== '' && (
+              <span className="stat-note" aria-live="polite">
+                {rows.length} of {shown.length} {shown.length === 1 ? 'wine' : 'wines'}
+              </span>
+            )}
+          </div>
+          {rows.length === 0 && <p className="notice">No wines match &ldquo;{search.trim()}&rdquo;.</p>}
           <DataTable
             rows={rows}
             columns={tableColumns}

@@ -1520,3 +1520,28 @@ p.wine-popup-wine {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+/* The Inventory page's search, above the table: the box, and how many wines match. */
+.table-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+  margin: 0 0 0.8rem;
+}
+
+.table-search input {
+  flex: 1 1 18rem;
+  max-width: 32rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.table-search input:focus-visible {
+  outline: 2px solid var(--wine);
+  outline-offset: 1px;
+}
