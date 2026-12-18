@@ -43,6 +43,8 @@ export type Rack = {
   rows: number;
   /** Per column, from column 1; "" or missing means just the number. */
   columnLabels: string[];
+  /** Draw labels that start with a country ("France 2") as its flag. Missing means off. */
+  flagLabels?: boolean;
 };
 
 /** One bottle in one rack slot. */
@@ -168,7 +170,7 @@ function checkName(name: unknown, where: string, fail: Fail): string {
 /** Checks a rack's own fields, naming it in any error. */
 function checkRack(rack: unknown, where: string, fail: Fail): Rack {
   if (!isObject(rack)) fail(`${where} should be an object.`);
-  const { id, name, columns, rows, columnLabels = [] } = rack;
+  const { id, name, columns, rows, columnLabels = [], flagLabels = false } = rack;
   const checkedId = checkId(id, where, fail);
   const checkedName = checkName(name, where, fail);
   if (!isWhole(columns, 1, MAX_COLUMNS)) fail(`${where}: columns should be a whole number from 1 to ${MAX_COLUMNS}.`);
@@ -179,12 +181,15 @@ function checkRack(rack: unknown, where: string, fail: Fail): Rack {
   if (columnLabels.length > columns) {
     fail(`${where} has ${columnLabels.length} column labels but only ${columns} columns.`);
   }
+  if (typeof flagLabels !== 'boolean') fail(`${where}: flagLabels should be true or false.`);
   return {
     id: checkedId,
     name: checkedName,
     columns,
     rows,
     columnLabels: (columnLabels as string[]).map((l) => l.trim()),
+    // Only written when on, so racks saved before flags existed read the same.
+    ...(flagLabels ? { flagLabels: true } : {}),
   };
 }
 
@@ -423,7 +428,7 @@ function checkIdFree(storage: Storage, id: string, kind: 'rack' | 'fridge' | 'bo
   }
 }
 
-export type RackInput = Pick<Rack, 'name' | 'columns' | 'rows' | 'columnLabels'>;
+export type RackInput = Pick<Rack, 'name' | 'columns' | 'rows' | 'columnLabels' | 'flagLabels'>;
 
 /**
  * Adds a rack, or changes one, by id. A rack can't shrink past a bottle: the

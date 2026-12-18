@@ -18,8 +18,7 @@ function flagUrl(code: string): string | null {
 }
 
 /** A small flag for a country, or nothing for one without a known flag. */
-export function Flag({ country }: { country: string | undefined }) {
-  const code = countryCode(country);
+export function Flag({ country, code = countryCode(country) }: { country: string | undefined; code?: string | null }) {
   const url = code ? flagUrl(code) : null;
   if (!url) return null;
   // The country is named in the alt text, so it isn't told by colour alone.

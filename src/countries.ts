@@ -48,3 +48,29 @@ const CODES: Record<string, string> = {
 export function countryCode(country: string | null | undefined): string | null {
   return CODES[(country ?? '').trim().toLowerCase()] ?? null;
 }
+
+/** Every country with a flag, as it reads best, for suggesting while typing. */
+export const COUNTRY_NAMES: readonly string[] = Object.keys(CODES)
+  .map((key) => (key === 'uk' || key === 'usa' ? key.toUpperCase() : key.replace(/\b\w/g, (c) => c.toUpperCase())))
+  .sort((a, b) => a.localeCompare(b));
+
+/** Longest first, so "South Africa 2" isn't read as some shorter name. */
+const BY_LENGTH = Object.keys(CODES).sort((a, b) => b.length - a.length);
+
+/**
+ * A rack column label read as a country and what follows it: "France 2" is
+ * France's flag and "2". Null when it doesn't start with a country we have a
+ * flag for ("Other"), so it's shown as written.
+ */
+export function labelFlag(label: string): { country: string; code: string; rest: string } | null {
+  const text = label.trim();
+  const lower = text.toLowerCase();
+  for (const key of BY_LENGTH) {
+    if (!lower.startsWith(key)) continue;
+    const rest = text.slice(key.length);
+    // A whole word only: "Uk" is in "Ukraine", and "Spain" isn't "Spainish".
+    if (rest !== '' && !/^[\s\-–·:/]/.test(rest)) continue;
+    return { country: text.slice(0, key.length), code: CODES[key]!, rest: rest.replace(/^[\s\-–·:/]+/, '') };
+  }
+  return null;
+}
