@@ -5,9 +5,9 @@ import type { Storage } from '../storage.ts';
 import { BottlesTile, ValueTiles } from './CellarValueCard.tsx';
 
 /**
- * The Cellar page's summary: how many bottles, what they're worth and their
- * styles, as the top of the home page's Collection card shows them. It sits on the
- * racks' row, beside them where there's room.
+ * The cellar's summary: how many bottles, what they're worth and their
+ * styles, as the top of the home page's Collection card shows them. It has the
+ * Cellar stats page to itself, for now.
  */
 export function CollectionCard({ cellar, storage }: { cellar: Cellar; storage: Storage }) {
   // Bottles in stock, including bond, as on the home page; pending ones aren't held yet.

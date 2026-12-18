@@ -16,7 +16,6 @@ import { newUnassigned, seenAll, trimSeen, type Seen } from '../unassignedSeen.t
 import type { Wine } from '../wine.ts';
 import { BondAddDialog, type BondAdd } from './BondAddDialog.tsx';
 import { BondCard, BondEditor } from './BondCard.tsx';
-import { CollectionCard } from './CollectionCard.tsx';
 import { FridgeCard, FridgeEditor } from './FridgeCard.tsx';
 import { DrunkNotice, flagsOf } from './DrunkNotice.tsx';
 import { MovingProvider, MovingStatus, type Target } from './moving.tsx';
@@ -176,7 +175,6 @@ export function CellarPage() {
     setGoToUnassigned(true);
   };
 
-  const collection = cellar && storage && cellar.wines.length > 0 ? <CollectionCard cellar={cellar} storage={storage} /> : null;
   const rackCards =
     storage?.racks.map((rack) => (
       <RackCard
@@ -196,7 +194,7 @@ export function CellarPage() {
       title="Cellar"
       tables={CELLAR_TABLES}
       state={state}
-      // The figures are on the Collection card.
+      // The figures are on the Cellar stats page.
       summary={counts && counts.wines > 0 ? 'Track and organise your collection' : null}
       empty={
         <>
@@ -225,25 +223,8 @@ export function CellarPage() {
           <DrunkNotice problems={problems} storage={storage} wines={wines} />
           <div className="racks">
             <MovingStatus />
-            {/* Racks, then fridges, then bond accounts, each on rows of their own, side by side where they fit. */}
-            {/*
-              Collection always comes first. Beside a single rack it shares the row where there's
-              room, and wraps to sit alone above it where there isn't; with several racks it has
-              the first row to itself and the racks follow on their own.
-            */}
-            {storage.racks.length > 1 ? (
-              <>
-                {collection && <div className="storage-row">{collection}</div>}
-                <div className="storage-row">{rackCards}</div>
-              </>
-            ) : (
-              (collection || rackCards.length > 0) && (
-                <div className="storage-row">
-                  {collection}
-                  {rackCards}
-                </div>
-              )
-            )}
+            {/* Racks, each the full width of the page; then fridges and bond accounts, side by side where they fit. */}
+            {rackCards.length > 0 && <div className="storage-row rack-row">{rackCards}</div>}
             {storage.fridges.length > 0 && (
               <div className="storage-row">
                 {storage.fridges.map((fridge) => (
@@ -327,7 +308,8 @@ export function CellarPage() {
 
       {cellar && cellar.wines.length > 0 && (
         <p className="rack-hint">
-          The full list of wines is on the <Link to="/inventory">Inventory</Link> page.
+          The full list of wines is on the <Link to="/inventory">Inventory</Link> page, and what it&rsquo;s all
+          worth on <Link to="/stats">Cellar stats</Link>.
         </p>
       )}
     </SyncedLayout>
