@@ -25,7 +25,6 @@ import { SyncedLayout } from './SyncedLayout.tsx';
 import { UNASSIGNED_ID, UnassignedCard } from './UnassignedCard.tsx';
 import { WinePopup } from './WinePopup.tsx';
 import { Notice } from './Notice.tsx';
-import { CellarLinks } from './CellarLinks.tsx';
 import { ShowBondOption, useShowBond } from './ShowBond.tsx';
 import { useSynced } from './useSynced.ts';
 
@@ -224,11 +223,8 @@ export function CellarPage() {
           <DrunkNotice problems={problems} storage={storage} wines={wines} />
           <div className="racks">
             <MovingStatus />
-            {/* One key to the style colours for every card, above the first of them; the other cellar pages to its right. */}
-            <div className="cellar-toolbar">
-              <StyleLegend />
-              <CellarLinks current="/cellar" />
-            </div>
+            {/* One key to the style colours for every card, above the first of them. */}
+            <StyleLegend />
             {/* Racks, each the full width of the page; then fridges and bond accounts, side by side where they fit. */}
             {rackCards.length > 0 && <div className="storage-row rack-row">{rackCards}</div>}
             {storage.fridges.length > 0 && (

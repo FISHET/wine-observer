@@ -6,7 +6,6 @@ import { outstandingFailures } from '../failures.ts';
 import { pageTitle } from '../pageTitle.ts';
 import { duration, timeAgo } from '../time.ts';
 import { Notice } from './Notice.tsx';
-import { Link } from './router.tsx';
 import type { SyncedState } from './useSynced.ts';
 
 /** Re-renders every half minute so "3 minutes ago" doesn't go stale on screen. */
@@ -40,7 +39,7 @@ type Props<Page extends SyncedPage> = {
 };
 
 /**
- * The frame every synced page shares: a way home, the sync button and its
+ * The frame every synced page shares: the sync button and its
  * explanations, and the page's own content.
  */
 export function SyncedLayout<Page extends SyncedPage>({
@@ -63,11 +62,6 @@ export function SyncedLayout<Page extends SyncedPage>({
 
   return (
     <main>
-      <nav>
-        <Link to="/" className="back">
-          ← Home
-        </Link>
-      </nav>
 
       {/* Title and sync on one line, a rule the width of the page, then the summary and options. */}
       <header className="page-header">
