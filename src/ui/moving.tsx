@@ -133,8 +133,13 @@ export function MovingProvider({
   // puts a picked bottle back down.
   useEffect(() => {
     if (!picked) return;
+    // React runs this effect before the click that picked the bottle has finished bubbling,
+    // so that same click would reach the listener below and put the bottle straight back
+    // down: it's what broke the pop-up's "Move this bottle". Only later clicks count.
+    const pickedAt = performance.now();
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setPicked(null);
     const onClick = (event: MouseEvent) => {
+      if (event.timeStamp <= pickedAt) return;
       if (!(event.target as Element).closest?.('[data-move-target]')) setPicked(null);
     };
     document.addEventListener('keydown', onKey);
